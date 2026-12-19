@@ -744,6 +744,7 @@ static void check_async(Rx *rx)
 {
     RxSession *s = rx->ses;
     int k;
+    if (s->poll) s->poll(s, cur_line(rx), rx->cprog ? rx->cprog->nlines : 0);
     if (s->halt) {
         s->halt = 0;
         if (rx->fr->sigon & (1u << C_HALT)) rx_raise(rx, C_HALT);

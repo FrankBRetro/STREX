@@ -1,5 +1,6 @@
 /*
- * STREX - rxmain.c: the RX command (RX.TTP on the Atari).
+ * STREX - rxmain.c: the RX command (RX.TTP on the Atari; RX.PRG is the
+ * same with a GEM window for the output and a progress bar, rxgem.c).
  * Copyright (c) 2026 Francis C Bullen. MIT licence.
  *
  *   rx [-m kbytes] [-p host] program [argument string...]
@@ -13,6 +14,10 @@
  *   -m kbytes  cap the program's heap (default 256 KB on the Atari,
  *              unlimited elsewhere; 0 = unlimited)
  *   -p host    initial host address (default REXX)
+ *   -q         RX.PRG: close the window when the program ends
+ *
+ * RX.PRG with no program: a script from the file selector, and its
+ * arguments from a dialog.
  */
 #include <stdlib.h>
 #include <string.h>
@@ -46,8 +51,21 @@ static void usage(void)
 {
     plat_puts(RX_NAME " " RX_VERSION " - ARexx compatible interpreter for Atari ST/MiNT" RX_EOL
               "Copyright (c) 2026 Francis C Bullen. MIT licence." RX_EOL
-              "usage: rx [-m kbytes] [-p host] program [args]" RX_EOL
-              "       rx [-m kbytes] [-p host] -e \"source\" [args]" RX_EOL);
+              "usage: rx [-m kbytes] [-p host] [-q] program [args]" RX_EOL
+              "       rx [-m kbytes] [-p host] [-q] -e \"source\" [args]" RX_EOL);
+}
+
+/* the end: RX.PRG's window shows how it went; then the AES is let go */
+static int finish(int rc)
+{
+#ifdef RX_GEM
+    /* -1: nothing was run (the file selector cancelled): the window goes
+     * at once */
+    rxg_end(rc);
+#else
+    rxs_client_exit();
+#endif
+    return rc < 0 ? 0 : rc;
 }
 
 static char *join(int argc, char **argv, int from)
@@ -68,8 +86,9 @@ static char *join(int argc, char **argv, int from)
 
 int main(int argc, char **argv)
 {
-    int i = 1, rc;
+    int i = 1, rc, quiet = 0;
     const char *volatile host = 0;
+    const char *pname = 0, *given = 0;
     const char *src = 0;
     char path[512];
     char *arg;
@@ -81,10 +100,29 @@ int main(int argc, char **argv)
         if (!strcmp(argv[i], "-m") && i + 1 < argc) { ses.memlimit = rx_atol(argv[i + 1]) * 1024L; i += 2; }
         else if (!strcmp(argv[i], "-p") && i + 1 < argc) { host = argv[i + 1]; i += 2; }
         else if (!strcmp(argv[i], "-e") && i + 1 < argc) { src = argv[i + 1]; i += 2; break; }
+        else if (!strcmp(argv[i], "-q")) { quiet = 1; i++; }
         else if (!strcmp(argv[i], "--")) { i++; break; }
-        else { usage(); return 20; }
+        else break;
     }
-    if (!src && i >= argc) { usage(); return 20; }
+#ifdef RX_GEM
+    /* no AES: on without the window, as RX.TTP */
+    rxg_start(&ses, src ? "-e" : i < argc ? argv[i] : 0, quiet);
+#endif
+    (void)quiet;
+    if (i < argc && argv[i][0] == '-' && argv[i][1] && !src) { usage(); return finish(20); }
+    if (i < argc) pname = argv[i];
+#ifdef RX_GEM
+    if (!src && !pname) {                       /* the file selector */
+        static char chosen[256], cargs[64];
+        if (!rxg_choose(chosen, (long)sizeof chosen, cargs, (long)sizeof cargs)) {
+            rx_session_free(&ses);
+            return finish(-1);                  /* cancelled: just go */
+        }
+        pname = chosen;
+        given = cargs;
+    }
+#endif
+    if (!src && !pname) { usage(); return finish(20); }
     plat_onint(on_int);
 
     if (src) {
@@ -96,22 +134,24 @@ int main(int argc, char **argv)
         Rx *tmp;
         int ok;
         volatile int n = 0;
-        if (!rx_find_program(&ses, argv[i], path, sizeof(path))) {
+        if (!rx_find_program(&ses, pname, path, sizeof(path))) {
             plat_puts("+++ Error 1: Program not found: ");
-            plat_puts(argv[i]);
+            plat_puts(pname);
             plat_puts(RX_EOL);
             rx_session_free(&ses);
-            rxs_client_exit();
-            return 5;
+            return finish(5);
         }
-        arg = join(argc, argv, i + 1);
+        if (given) {
+            arg = (char *)malloc(strlen(given) + 1);
+            if (arg) strcpy(arg, given);
+        } else arg = join(argc, argv, i + 1);
         /* the argument string is passed through a scratch Rx so that it
          * lives in tracked memory like every other string */
         tmp = rx_new(&ses, 0);
         {
             jmp_buf jb;
             tmp->jb = &jb;
-            if (setjmp(jb)) { rx_delete(tmp); free(arg); return 20; }
+            if (setjmp(jb)) { rx_delete(tmp); free(arg); return finish(20); }
             if (arg && *arg) { a[0] = str_cstr(tmp, arg); n = 1; }
             tmp->jb = 0;
         }
@@ -120,6 +160,5 @@ int main(int argc, char **argv)
         free(arg);
     }
     rx_session_free(&ses);
-    rxs_client_exit();
-    return rc;
+    return finish(rc);
 }

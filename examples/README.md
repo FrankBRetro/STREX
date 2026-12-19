@@ -10,7 +10,7 @@ step and TaskMan watches EdWord.
 RX WORKFLOW [runs] [picture] [folder]
 ```
 
-- `runs`: how many times the workflow is repeated (default 5)
+- `runs`: how many times the workflow is repeated (default 1)
 - `picture`: a picture for FView to convert (GIF, PNG, JPEG, IFF, IMG,
   Degas...); without one, or with `-`, FPaint draws one first
 - `folder`: where the files go (default `C:\STREXPOC\`)
@@ -34,7 +34,9 @@ that isn't running (`ADDRESS COMMAND 'RUN ...'`) and waits for its port
      `PLOT` command per pixel**, a new colour for each turn of the wheel,
      then watermarked the same way and saved as an IMG; a different
      spirograph each run
-   - **EdWord**: inserts the spirograph, then saves and closes the document
+   - **EdWord**: inserts the spirograph, then saves and closes the document;
+     the last run's document is printed first, with `PRINT NOW LOW` (no
+     dialog; with XGDOS it becomes a numbered PDF file)
 4. **TaskMan**: EdWord's average and peak CPU use over the whole workflow
    go to Fbench as measurements. The script gives them short names
    (`FLOWVALUE EDCPU 23.4 %`) and Fbench's `LABEL` gives them the names
@@ -45,6 +47,18 @@ that isn't running (`ADDRESS COMMAND 'RUN ...'`) and waits for its port
    `PLOT` commands a second, the CPU figures, notes, every run as a bar,
    the system, and every step of every run with its time, the run's time
    so far and the cumulative time since the test began.
+
+Run it with `RX.PRG` and its window shows a progress bar, step by step
+(`PROGRESS()`), with the script's output underneath (`logview` at the top
+of the script: `BAR` for the bar alone, `HIDE` for no window). EdWord's text goes in
+with one `TEXT` command (a heading at 18 points, then paragraphs at 14), so
+it doesn't creep in a key at a time. TaskMan samples once a second and
+keeps its windows iconified while the test runs (`ICONIFY`, `UNICONIFY`).
+Besides the CPU, the report has the memory in use at the end of each run,
+EdWord's memory (average and peak) and all the memory in use (average and
+peak). When less than `lowmem` (1 MB) is free, FView and FPaint are quit
+after each use and started again when they're next needed; the report
+notes it, and the restarts are in those steps' times.
 
 One `PLOT` per pixel is on purpose: each is a round trip from the script
 to FPaint and back, so the spirograph step measures what a STREX command

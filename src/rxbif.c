@@ -924,6 +924,45 @@ static Str *f_delay(Rx *rx, int argc, Str **argv)
     return str_long(rx, 0);
 }
 
+/* PROGRESS(done, total[, text]): how far the script has got, for RX.PRG's
+ * progress bar (elsewhere nothing shows); returns the percentage */
+static Str *f_progress(Rx *rx, int argc, Str **argv)
+{
+    long d, t, pc;
+    Str *txt;
+    nargs(rx, argc, 2, 3);
+    d = nonneg(rx, req(rx, argc, argv, 0));
+    t = nonneg(rx, req(rx, argc, argv, 1));
+    if (d > t) d = t;
+    pc = t <= 0 ? 0 : d > 20000000L ? d / (t / 100 + 1) : d * 100 / t;
+    txt = A(2);
+    if (rx->ses->progress)
+        rx->ses->progress(rx->ses, d, t, txt ? txt->d : 0, txt ? txt->len : 0);
+    return str_long(rx, pc);
+}
+
+/* RXWINDOW([mode]): RX.PRG's window: SHOW (the progress bar and the log),
+ * BAR (the bar alone) or HIDE; returns the mode it was in, "" where there
+ * is no window (RX.TTP) */
+static Str *f_rxwindow(Rx *rx, int argc, Str **argv)
+{
+    char m[8];
+    long i, n;
+    const char *was;
+    Str *a;
+    nargs(rx, argc, 0, 1);
+    a = A(0);
+    m[0] = 0;
+    if (a) {
+        n = a->len < 7 ? a->len : 7;
+        for (i = 0; i < n; i++) m[i] = (char)(a->d[i] >= 'a' && a->d[i] <= 'z' ? a->d[i] - 32 : a->d[i]);
+        m[n] = 0;
+        if (strcmp(m, "SHOW") && strcmp(m, "BAR") && strcmp(m, "HIDE")) rx_error(rx, 18);
+    }
+    was = rx->ses->window ? rx->ses->window(rx->ses, m[0] ? m : 0) : "";
+    return str_new(rx, was, (long)strlen(was));
+}
+
 static Str *f_digits(Rx *rx, int argc, Str **argv) { (void)argv; nargs(rx, argc, 0, 0); return str_long(rx, rx->fr->digits); }
 static Str *f_fuzz(Rx *rx, int argc, Str **argv) { (void)argv; nargs(rx, argc, 0, 0); return str_long(rx, rx->fr->fuzz); }
 static Str *f_form(Rx *rx, int argc, Str **argv)
@@ -1705,10 +1744,10 @@ static const BifEnt bifs[] = {          /* sorted by name */
     { "IMPORT", f_import }, { "INDEX", f_index }, { "INSERT", f_insert },
     { "LASTPOS", f_lastpos }, { "LEFT", f_left }, { "LENGTH", f_length },
     { "MAKEDIR", f_makedir }, { "MAX", f_max }, { "MIN", f_min }, { "OPEN", f_open },
-    { "OVERLAY", f_overlay }, { "POS", f_pos }, { "PRAGMA", f_pragma },
+    { "OVERLAY", f_overlay }, { "POS", f_pos }, { "PRAGMA", f_pragma }, { "PROGRESS", f_progress },
     { "QUEUED", f_queued }, { "RANDOM", f_random }, { "RANDU", f_randu },
     { "READCH", f_readch }, { "READLN", f_readln }, { "REMLIB", f_remlib },
-    { "REVERSE", f_reverse }, { "RIGHT", f_right }, { "SEEK", f_seek },
+    { "REVERSE", f_reverse }, { "RIGHT", f_right }, { "RXWINDOW", f_rxwindow }, { "SEEK", f_seek },
     { "SETCLIP", f_setclip }, { "SHOW", f_show }, { "SIGN", f_sign },
     { "SOURCELINE", f_sourceline }, { "SPACE", f_space }, { "STORAGE", f_storage },
     { "STRIP", f_strip }, { "SUBSTR", f_substr }, { "SUBWORD", f_subword },

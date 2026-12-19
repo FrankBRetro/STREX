@@ -148,6 +148,13 @@ typedef struct RxSession {
     long    stacklimit;         /* C stack bytes usable for nesting      */
     char   *stackbase;          /* set by the outermost program run      */
     const char *rexxpath;       /* search path for external programs    */
+    /* a front end's hooks (RX.PRG's window), or 0: poll at every clause
+     * with the line reached and the program's last line; progress from
+     * PROGRESS(done, total, text) */
+    void  (*poll)(struct RxSession *s, long line, long lines);
+    void  (*progress)(struct RxSession *s, long done, long total, const char *text, long textlen);
+    /* RXWINDOW(mode): SHOW, BAR or HIDE; returns the mode before */
+    const char *(*window)(struct RxSession *s, const char *mode);
 } RxSession;
 
 /* ------------------------------------------------------------------ */
@@ -372,6 +379,16 @@ int   plat_mkdir(const char *name);            /* 0 made, -1 not      */
 PFile *plat_stdin(void);
 PFile *plat_stdout(void);
 void  plat_puts(const char *s);                /* to stdout           */
+/* a front end's console (RX.PRG's window), or 0: stdout's writes, a line
+ * for stdin (with its newline), and waiting (DELAY) */
+extern long (*plat_conout)(const char *p, long n);
+extern long (*plat_conin)(char *buf, long size);
+extern void (*plat_wait)(long ms);
+#ifdef RX_GEM
+int  rxg_start(RxSession *s, const char *name, int quiet);   /* rxgem.c */
+void rxg_end(int rc);
+int  rxg_choose(char *path, long size, char *args, long asize);
+#endif
 void  plat_onint(void (*fn)(void));            /* Control-C handler   */
 int   pf_open(PFile *f, const char *name, int mode);  /* 'R' 'W' 'A' */
 void  pf_close(PFile *f);

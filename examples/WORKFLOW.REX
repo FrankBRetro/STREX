@@ -1,9 +1,10 @@
 /* WORKFLOW.REX - STREX proof of concept: five programs working together,
-   timed by Fbench, with EdWord's CPU use sampled by TaskMan.
+   timed by Fbench, with EdWord's CPU and memory use sampled by TaskMan.
+   Run with RX.PRG, it shows its progress in RX's window.
 
      RX WORKFLOW [runs] [picture] [folder]
 
-   runs     how many times the workflow is repeated (default 5)
+   runs     how many times the workflow is repeated (default 1)
    picture  a picture for FView to convert (any it reads: GIF, PNG,
             JPEG, IFF, IMG, Degas...); without one, or with -, FPaint
             draws one
@@ -12,7 +13,8 @@
    1  starts Fbench (if it isn't running) to time the steps
    2  starts EdWord, FView, FPaint and TaskMan
    then, each run:
-   3  EdWord: a new document with some text
+   3  EdWord: a new document with a heading and some paragraphs of text
+      (put in with one TEXT command)
    4  FView: opens the picture
    5  FView: converts it (half the size, 16 colours)
    6  FView: exports it to an IMG file
@@ -22,10 +24,17 @@
       pixel at a time (one PLOT command each), with the watermark too,
       saved as an IMG
    9  EdWord: inserts the spirograph
-   10 EdWord: saves and closes the document
+   10 EdWord: saves and closes the document; the last run's document
+      is printed first (PRINT NOW LOW: with XGDOS, a numbered PDF file)
    and after the last run:
-   11 TaskMan: EdWord's CPU use over the whole workflow
+   11 TaskMan: EdWord's CPU and memory use over the whole workflow, and
+      all the memory in use (TaskMan's windows are iconified meanwhile)
    12 Fbench: the report, as PDF and text
+   13 the programs the script started are quit, but FView, which opens
+      the report (the PDF) to be read
+
+   When memory gets tight (less than lowmem free), FView and FPaint are
+   quit after each use and started again when they're next needed.
 
    Needs STREX's REXXD running under MultiTOS, XaAES, MagiC or Geneva.
    Change the paths below to where the programs are.                    */
@@ -37,9 +46,13 @@ prog.FPAINT  = 'C:\FPAINT\FPAINT.PRG'
 prog.TASKMAN = 'C:\TASKMAN\TASKMAN.APP'
 spiros = '96 60 54;105 30 50;75 45 40;80 50 60;100 40 30'   /* ring, wheel, pen */
 mark = 'STREX'                                              /* the watermark */
+lowmem = 1024 * 1024        /* less free than this: FView, FPaint quit after use */
+rate = 1000                 /* TaskMan samples every second meanwhile */
+logview = 'SHOW'            /* RX.PRG's window: SHOW (bar and log), BAR or HIDE */
+prtdpi = 'LOW'              /* the print: LOW (the screen's, quickest), a dpi, or 0 (the printer's) */
 
 parse arg runs pic folder .
-if runs = '' then runs = 5
+if runs = '' then runs = 1
 if pic = '-' then pic = ''
 if folder = '' then folder = 'C:\STREXPOC\'
 if right(folder, 1) ~= '\' & right(folder, 1) ~= '/' then folder = folder'\'
@@ -52,7 +65,14 @@ options failat 11                       /* we check RC ourselves */
 call makedir folder
 
 /* ---- 1 and 2: the programs ----------------------------------------- */
-say 'STREX workflow proof of concept,' runs 'runs, files in' folder
+call rxwindow logview                           /* nothing under RX.TTP */
+logf = 'WFLOG'                                  /* the log: STREXPOC\WORKFLOW.LOG */
+if ~open(logf, folder'WORKFLOW.LOG', 'W') then logf = ''
+call log 'STREX workflow proof of concept,' runs 'runs, files in' folder
+done = 0; total = runs * 11 + 3                 /* steps, for PROGRESS() */
+tight = 0
+started. = 0                                    /* the programs this script started */
+call progress 0, total, 'Starting the programs'
 do i = 1 to 5
     name = word('FBENCH EDWORD FVIEW FPAINT TASKMAN', i)
     if ~start(name) then exit 10
@@ -68,12 +88,18 @@ address 'FBENCH.1'
 'LABEL EDCPU EdWord CPU, average over the workflow (TaskMan)'
 'LABEL EDPEAK EdWord CPU, highest sample (TaskMan)'
 'LABEL ALLCPU All programs CPU, average (TaskMan)'
+'LABEL RUNMEM Memory in use at the end of each run (TaskMan)'
+'LABEL EDMEM EdWord memory, average (TaskMan)'
+'LABEL EDMEMPEAK EdWord memory, highest sample (TaskMan)'
+'LABEL ALLMEM All memory in use, average (TaskMan)'
+'LABEL ALLMEMPEAK All memory in use, highest sample (TaskMan)'
 address 'TASKMAN.1'
 'RATE'; oldrate = result
-'RATE 250'                              /* four samples a second */
+'RATE' rate                             /* not too often: it costs time too */
 'WATCH EDWORD'
 taskman = (rc = 0)
 if ~taskman then say 'TaskMan has no CPU figures here: going on without them.'
+'ICONIFY'                               /* its windows out of the way meanwhile */
 
 address 'FPAINT.1' 'FONTSIZE 8'         /* the watermark's size */
 
@@ -82,31 +108,54 @@ if pic = '' then do
     pic = folder'SOURCE.IFF'
     call source_picture pic
 end
+done = 1; call progress done, total, 'Ready'
 
 /* ---- the runs -------------------------------------------------------- */
 pixels = 0
+nl = '0a'x
+body = 'This document was written by a script running in STREX, the',
+       'Atari''s ARexx. Each run, EdWord starts a new document and takes',
+       'all of this text in a single command; FView opens a picture, makes',
+       'it half the size in sixteen colours and saves it as a GEM IMG file;',
+       'FPaint puts a watermark on it, then draws a spirograph one PLOT',
+       'command at a time; and EdWord places both pictures on the page',
+       'before the document is saved.' || nl ||,
+       'Fbench times every step and writes the report at the end. TaskMan',
+       'watches EdWord all the while, sampling its processor time and its',
+       'memory, and all the memory in use, so the report shows what the',
+       'whole workflow cost the machine. When memory runs short, FView and',
+       'FPaint are quit after each use and started again when needed.' || nl
 do run = 1 to runs
+    call log 'Run' run 'of' runs
     address 'FBENCH.1' 'FLOWSTART'
+    if ~tight then do                           /* sticks once it's tight */
+        tight = storage() < lowmem
+        if tight then do
+            call log 'Memory is tight ('storage() % 1024 'KB free): FView and FPaint will be quit after each use.'
+            address 'FBENCH.1' 'FLOWNOTE From run' run 'memory was tight ('storage() % 1024 'KB free):',
+                'FView and FPaint were quit after each use and started again when needed (in the step times).'
+        end
+    end
 
-    /* 3: a new document with some text */
+    /* 3: a new document with a heading and some text, all in one go */
+    call doing 'EdWord: new document with text'
     address 'EDWORD.1'
     'NEW'
-    'TEXT STREX workflow test, run' run 'of' runs
-    'NEWLINE'
-    'TEXT This document was written by a script. FView converted the'
-    'TEXT " first picture and FPaint drew the spirograph, a pixel at a time;"'
-    'TEXT " Fbench timed every step and TaskMan watched EdWord."'
-    'NEWLINE'
-    'TEXT' date() time()
-    'NEWLINE'
+    'FONTSIZE 18'
+    'TEXT STREX workflow test, run' run 'of' runs || nl
+    'FONTSIZE 14'
+    'TEXT' body || date() time() || nl
     call step 'EdWord: new document with text'
 
     /* 4 and 5: FView opens and converts the picture */
+    call doing 'FView: open the picture'
+    call need 'FVIEW'
     address 'FVIEW.1'
     'OPEN' pic
     if rc > 0 then call fail 'FView could not open' pic
     fvwin = result
     call step 'FView: open the picture'
+    call doing 'FView: convert (50%, 16 colours)'
     'RESIZE 50% SMOOTH'
     if rc > 0 then call fail 'FView could not resize the picture'
     'REDUCE 16'
@@ -114,13 +163,17 @@ do run = 1 to runs
     call step 'FView: convert (50%, 16 colours)'
 
     /* 6: exported to a file */
+    call doing 'FView: export as IMG'
     fvpic = folder'FVPIC'run'.IMG'
     'SAVE' fvpic
     if rc > 0 then call fail 'FView could not save' fvpic
     'CLOSE'
+    call done_with 'FVIEW'
     call step 'FView: export as IMG'
 
     /* ... on to FPaint for a watermark */
+    call doing 'FPaint: watermark on the FView picture'
+    call need 'FPAINT'
     address 'FPAINT.1'
     'OPEN' fvpic
     if rc > 0 then call fail 'FPaint could not open' fvpic
@@ -131,6 +184,7 @@ do run = 1 to runs
     call step 'FPaint: watermark on the FView picture'
 
     /* 7: into the document */
+    call doing 'EdWord: insert the FView picture'
     address 'EDWORD.1'
     'PICTURE' fvpic
     if rc > 0 then call fail 'EdWord could not insert' fvpic
@@ -139,6 +193,7 @@ do run = 1 to runs
     call step 'EdWord: insert the FView picture'
 
     /* 8: a spirograph in FPaint */
+    call doing 'FPaint: spirograph, a PLOT for each pixel'
     k = 1 + (run - 1) // 5
     parse value spiro_set(k) with bigr smallr pend
     address 'FPAINT.1'
@@ -149,16 +204,20 @@ do run = 1 to runs
     pixels = pixels + n
     ms = step('FPaint: spirograph, a PLOT for each pixel')
     if ms > 0 then address 'FBENCH.1' 'FLOWVALUE PLOTS' n * 1000 % ms '/s'
+    call doing 'FPaint: watermark on the spirograph'
     address 'FPAINT.1'
     call watermark
     call step 'FPaint: watermark on the spirograph'
+    call doing 'FPaint: save as IMG'
     spic = folder'SPIRO'run'.IMG'
     'SAVE' spic
     if rc > 0 then call fail 'FPaint could not save' spic
     'CLOSE FORCE'
+    call done_with 'FPAINT'
     call step 'FPaint: save as IMG'
 
     /* 9: into the document */
+    call doing 'EdWord: insert the spirograph'
     address 'EDWORD.1'
     'PICTURE' spic
     if rc > 0 then call fail 'EdWord could not insert' spic
@@ -168,33 +227,68 @@ do run = 1 to runs
     call step 'EdWord: insert the spirograph'
 
     /* 10: saved and closed */
+    if run = runs then call doing 'EdWord: save'
+    else call doing 'EdWord: save and close'
     doc = folder'DOC'run'.EWR'
     'SAVEAS' doc
     if rc > 0 then call fail 'EdWord could not save' doc
-    'CLOSE'
-    call step 'EdWord: save and close'
+    if run = runs then do                       /* the final document, printed */
+        call step 'EdWord: save'
+        call doing 'EdWord: print the final document'
+        'PRINT NOW' prtdpi
+        if rc > 0 then do
+            call log 'EdWord could not print (is there a GDOS printer?): going on.'
+            address 'FBENCH.1' 'FLOWNOTE EdWord could not print the final document (no GDOS printer?).'
+            address 'EDWORD.1'
+        end
+        else address 'FBENCH.1' 'FLOWNOTE The final document,' doc', was printed (PRINT NOW' prtdpi').'
+        address 'EDWORD.1'
+        'CLOSE'
+        call step 'EdWord: print the final document, and close'
+    end
+    else do
+        'CLOSE'
+        call step 'EdWord: save and close'
+    end
 
     address 'FBENCH.1' 'FLOWSTOP'
-    say 'Run' run':' result 'ms ('n 'pixels)'
+    call log 'Run' run':' result 'ms ('n 'pixels)'
     if taskman then do
         address 'TASKMAN.1' 'CPU'
-        parse var result total .
-        address 'FBENCH.1' 'FLOWVALUE RUNCPU' total '%'
+        parse var result cpu .
+        address 'FBENCH.1' 'FLOWVALUE RUNCPU' cpu '%'
+    end
+    address 'TASKMAN.1' 'MEM'
+    if rc = 0 then do
+        parse var result used .
+        address 'FBENCH.1' 'FLOWVALUE RUNMEM' used '%'
     end
 end
+call progress total - 1, total, 'Fbench: writing the report ...'
+call log 'Fbench: writing the report ...'
 
 /* ---- 11: EdWord's CPU use ------------------------------------------- */
 address 'FBENCH.1'
 if taskman then do
     address 'TASKMAN.1' 'UNWATCH EDWORD'
-    parse var result samples avg peak all .
+    parse var result samples avg peak all mavg mpeak uavg upeak .
     address 'TASKMAN.1' 'RATE' oldrate
     'FLOWVALUE EDCPU' avg '%'
     'FLOWVALUE EDPEAK' peak '%'
     'FLOWVALUE ALLCPU' all '%'
-    'FLOWNOTE TaskMan sampled EdWord' samples 'times (every 250 ms): average' avg'%, peak' peak'%.'
+    'FLOWNOTE TaskMan sampled EdWord' samples 'times (every' rate 'ms): CPU average' avg'%, peak' peak'%.'
+    if upeak <> '' then do                      /* TaskMan 1.2 and later */
+        'FLOWVALUE EDMEM' mavg 'KB'
+        'FLOWVALUE EDMEMPEAK' mpeak 'KB'
+        'FLOWVALUE ALLMEM' uavg '%'
+        'FLOWVALUE ALLMEMPEAK' upeak '%'
+        'FLOWNOTE EdWord used' mavg 'KB of memory on average, at most' mpeak 'KB; all memory in use:',
+            uavg'% on average, at most' upeak'%.'
+    end
 end
 else 'FLOWNOTE TaskMan had no CPU figures on this system.'
+address 'TASKMAN.1' 'UNICONIFY'         /* its windows back */
+address 'FBENCH.1'
 
 /* ---- 12: the report ----------------------------------------------------- */
 'FLOWNOTE' pixels 'spirograph pixels in all, each a PLOT command from the script to FPaint.'
@@ -206,40 +300,104 @@ parse var result nruns fmin favg fmax .
 'FLOWREPORT' folder'WORKFLOW.PDF'
 pdf = rc
 'FLOWREPORT' folder'WORKFLOW.TXT'
-say nruns 'runs: fastest' fmin 'ms, average' favg 'ms, slowest' fmax 'ms.'
-if pdf = 0 then say 'Report:' folder'WORKFLOW.PDF (and WORKFLOW.TXT)'
-else say 'Report:' folder'WORKFLOW.TXT'
+call log nruns 'runs: fastest' fmin 'ms, average' favg 'ms, slowest' fmax 'ms.'
+if pdf = 0 then call log 'Report:' folder'WORKFLOW.PDF (and WORKFLOW.TXT)'
+else call log 'Report:' folder'WORKFLOW.TXT'
+
+/* ---- 13: tidy up, and the report on the screen --------------------------- */
+call progress total, total, 'Done: the report in FView'
+call log 'Closing the programs the script started'
+if started.TASKMAN then address 'TASKMAN.1' 'QUIT'
+if started.FPAINT then address 'FPAINT.1' 'QUIT FORCE'
+if started.EDWORD then address 'EDWORD.1' 'QUIT FORCE'
+if started.FBENCH then address 'FBENCH.1' 'QUIT'
+report = folder'WORKFLOW.TXT'
+if pdf = 0 then report = folder'WORKFLOW.PDF'
+call need 'FVIEW'
+address 'FVIEW.1'
+'OPEN' report
+if rc = 0 then 'ACTIVATE'
+else call log 'FView could not open' report
+if logf <> '' then call close logf
 exit 0
 
 /* ======================================================================= */
 
 /* a program's port, starting the program if need be; 1 if it is there */
-start: procedure expose prog.
+start: procedure expose prog. logf started.
 parse arg name
 port = name'.1'
 if show('P', port) then return 1
-say 'Starting' prog.name '...'
+call log 'Starting' prog.name '...'
 address command 'RUN' prog.name
 if rc > 0 then do
-    say 'Could not start' prog.name '- change the path at the top of WORKFLOW.REX.'
+    call log 'Could not start' prog.name '- change the path at the top of WORKFLOW.REX.'
     return 0
 end
 do 30 while ~show('P', port); call delay 50; end
-if show('P', port) then return 1
-say name 'did not open its port' port '(is REXXD running?).'
+if show('P', port) then do
+    started.name = 1
+    return 1
+end
+call log name 'did not open its port' port '(is REXXD running?).'
 return 0
 
 /* the step since the last mark, for Fbench; returns its ms */
-step: procedure
+step: procedure expose done total run runs logf
 parse arg what
 address 'FBENCH.1' 'FLOWSTEP' what
-return result
+ms = result
+done = done + 1
+call progress done, total, 'Run' run 'of' runs':' what '- done'
+call log '      done in' ms 'ms'
+return ms
+
+/* what's being done now: the program doing it to the front, to be
+   watched, and the step on RX.PRG's bar (its window stays on top, over
+   that program's) and in the log */
+doing: procedure expose done total run runs logf
+parse arg what
+parse var what who ':' .
+select
+    when who = 'EdWord' then address 'EDWORD.1' 'ACTIVATE'
+    when who = 'FView' then address 'FVIEW.1' 'ACTIVATE'
+    when who = 'FPaint' then address 'FPAINT.1' 'ACTIVATE'
+    otherwise nop
+end
+call progress done, total, 'Run' run 'of' runs':' what '...'
+call log '  ' what '...'
+return
+
+/* a line in RX's window (or console) and in WORKFLOW.LOG, with the time */
+log: procedure expose logf
+parse arg line
+line = time() line
+say line
+if logf <> '' then call writeln logf, line
+return
+
+/* FView or FPaint for the next step: started again if it was quit */
+need: procedure expose prog. logf started.
+parse arg name
+if ~start(name) then call fail name 'would not start again'
+if name = 'FPAINT' then address 'FPAINT.1' 'FONTSIZE 8'   /* the watermark's */
+return
+
+/* when memory is tight, FView or FPaint goes once its step is over */
+done_with: procedure expose tight
+parse arg name
+if ~tight then return
+if name = 'FPAINT' then address 'FPAINT.1' 'QUIT FORCE'
+else address 'FVIEW.1' 'QUIT'
+do 30 while show('P', name'.1'); call delay 10; end
+return
 
 fail:
 parse arg why
-say why
+call log 'Stopped:' why
 address 'FBENCH.1' 'FLOWNOTE Stopped in run' run':' why
 address 'FBENCH.1' 'FLOWREPORT' folder'WORKFLOW.TXT'
+address 'TASKMAN.1' 'UNICONIFY'
 exit 10
 
 spiro_set: procedure expose spiros

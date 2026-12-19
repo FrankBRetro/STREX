@@ -138,6 +138,7 @@ int plat_mkdir(const char *name)
 
 void plat_sleep(long ms)
 {
+    if (plat_wait) { plat_wait(ms); return; }
 #ifdef ATARI
     /* MiNT and MagiC: Fselect with no files is a sleep; plain TOS: wait */
     if (ms <= 0) return;
@@ -335,6 +336,10 @@ int plat_exists(const char *name)
 static PFile std_in  = { 0, 0, 0, 0, 0, { 0 } };
 static PFile std_out = { 1, 0, 0, 0, 0, { 0 } };
 
+long (*plat_conout)(const char *p, long n);
+long (*plat_conin)(char *buf, long size);
+void (*plat_wait)(long ms);
+
 #ifdef ATARI
 static int is_tty(long h)
 {
@@ -354,7 +359,7 @@ PFile *plat_stdin(void)
     if (!std_in.init) {
         std_in.init = 1;
 #ifdef ATARI
-        std_in.tty = is_tty(0);
+        std_in.tty = plat_conin ? 1 : is_tty(0);
 #endif
     }
     return &std_in;
@@ -411,6 +416,12 @@ static long fill(PFile *f)
 {
     long n;
     f->rpos = f->rlen = 0;
+    if (f == &std_in && plat_conin) {
+        n = plat_conin(f->buf, (long)sizeof(f->buf));
+        if (n <= 0) return 0;
+        f->rlen = (int)n;
+        return n;
+    }
     if (f->h < 0) return 0;
 #ifdef ATARI
     if (f->tty) {
@@ -485,6 +496,7 @@ long pf_write(PFile *f, const char *p, long n)
     long r;
     if (f->h < 0 || f == &std_in) return 0;
     if (n <= 0) return 0;
+    if (f == &std_out && plat_conout) return plat_conout(p, n);
 #ifdef ATARI
     r = Fwrite((short)f->h, n, p);
 #else

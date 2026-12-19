@@ -38,9 +38,26 @@ prefix with `make atari CROSS=...` if yours is different.
 ## Using RX
 
 ```
-rx [-m kbytes] [-p host] program [argument string]
-rx [-m kbytes] [-p host] -e "source" [argument string]
+rx [-m kbytes] [-p host] [-q] program [argument string]
+rx [-m kbytes] [-p host] [-q] -e "source" [argument string]
 ```
+
+RX comes two ways on the Atari. `RX.TTP` writes to the console, for
+shells such as MSH. `RX.PRG` is RX as a GEM program: it opens a window with a progress bar and the
+script's output (`SAY`, `TRACE`, errors) underneath, and `PULL` asks in a
+small dialog. The bar shows what the script last gave
+`PROGRESS(done, total, text)`, or the line it has reached if it never
+calls it. The window's closer (or Control-C in it) stops the script. When
+the script ends the window shows how it ended and stays until it is
+closed (Return, Esc or Undo close it too); with `-q` it closes by itself.
+A script can make the window just the bar, or hide it, with
+`RXWINDOW('BAR')` or `RXWINDOW('HIDE')`, and bring it back with
+`RXWINDOW('SHOW')`; hidden, it comes back at the end to show how the
+script ended (not with `-q`).
+Double-clicked, `RX.PRG` opens the file selector on `*.REX` in its own
+folder, then asks for the script's arguments; a script dragged onto it
+runs at once. (Renamed `RX.GTP`, desktops that know `.GTP` ask for a
+command line first; MagiC's doesn't, and opens it as a text.) `RX030.TTP` and `RX030.PRG` are the same for the 68030.
 
 - The program is looked for as given, then with `.REX`, `.rex`, `.REXX`
   and `.rexx` added, in the current directory and then along `REXXPATH`
@@ -152,7 +169,7 @@ Everything in chapters 3 to 8 of the ARexx User's Reference Manual:
   FORMAT, TRUNC, WORDPOS, FIND, QUEUED, SOURCELINE, DIGITS, FUZZ and
   FORM, and DELAY(ticks) and MAKEDIR(name) from rexxsupport.library
   (DELAY counts 1/50 s and sleeps without busy waiting under MiNT and
-  MagiC). SHOW('P', name) asks REXXD whether a program has that port. IMPORT, EXPORT, STORAGE, GETSPACE and FREESPACE only work on the
+  MagiC). SHOW('P', name) asks REXXD whether a program has that port. PROGRESS(done, total, text) sets RX.PRG's progress bar (and returns the percentage; RX.TTP shows nothing), and RXWINDOW(mode) shows RX.PRG's window with the bar and the log (SHOW), the bar alone (BAR) or not at all (HIDE), returning the mode before (RX.TTP: ""). IMPORT, EXPORT, STORAGE, GETSPACE and FREESPACE only work on the
   Atari (they need 32-bit pointers).
 - **Function search order** as in the manual: internal label, built-in,
   then an external program file. Libraries added with ADDLIB are listed
