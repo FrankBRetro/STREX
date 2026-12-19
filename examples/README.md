@@ -52,7 +52,7 @@ costs on the machine. FPaint's `PLOT` also takes many points in one
 command (`PLOT x y x y ...`), and `UPDATE OFF` holds the redrawing back.
 
 It needs STREX's `REXXD.PRG` running under MultiTOS, XaAES, MagiC or
-Geneva, and EdWord 3.4, Fbench 1.4, FView 1.11, FPaint 0.3 and TaskMan 1.1
+Geneva, and EdWord 3.4, Fbench 1.4, FView 1.11, FPaint 0.3 and TaskMan 1.2
 or later. FPaint writes the watermark with its own text tool, so the font
 is the Text window's (`FONT` chooses another).
 
