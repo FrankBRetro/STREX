@@ -11,7 +11,7 @@ ports, and the SDK (`src/rexxst.h`, `src/rxsdk.c`) that gives a program a
 port such as `EDWORD.1` for scripts to `ADDRESS`.
 
 Programs with a port so far: EdWord 3.4 (`EDWORD.1`), Fbench 1.4
-(`FBENCH.1`), FView 1.11 (`FVIEW.1`), FPaint 1.1 (`FPAINT.1`), TaskMan 1.1
+(`FBENCH.1`), FView 1.11 (`FVIEW.1`), FPaint 0.3 (`FPAINT.1`), TaskMan 1.1
 (`TASKMAN.1`) and FArchive 1.7 (`FARCHIVE.1`). Each has its commands in its
 own README and example scripts with it. `examples/WORKFLOW.REX` drives all
 of them but FArchive at once, as a proof of concept (see
