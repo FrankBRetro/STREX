@@ -58,6 +58,13 @@ end
 address 'FBENCH.1'
 'VERSION'; fbver = result
 'FLOW EdWord + FView + FPaint workflow,' runs 'runs (STREX proof of concept)'
+'FLOWTITLE STREX workflow automation test'
+/* short names in the script, labels in the report */
+'LABEL PLOTS FPaint: PLOT commands a second'
+'LABEL RUNCPU All programs CPU at the end of each run (TaskMan)'
+'LABEL EDCPU EdWord CPU, average over the workflow (TaskMan)'
+'LABEL EDPEAK EdWord CPU, highest sample (TaskMan)'
+'LABEL ALLCPU All programs CPU, average (TaskMan)'
 address 'TASKMAN.1'
 'RATE'; oldrate = result
 'RATE 250'                              /* four samples a second */
@@ -126,7 +133,7 @@ do run = 1 to runs
     n = spiro(bigr, smallr, pend, 160)
     pixels = pixels + n
     ms = step('FPaint: spirograph, a PLOT for each pixel')
-    if ms > 0 then address 'FBENCH.1' 'FLOWVALUE "FPaint PLOT commands a second"' n * 1000 % ms '/s'
+    if ms > 0 then address 'FBENCH.1' 'FLOWVALUE PLOTS' n * 1000 % ms '/s'
     spic = folder'SPIRO'run'.IMG'
     address 'FPAINT.1'
     'SAVE' spic
@@ -155,7 +162,7 @@ do run = 1 to runs
     if taskman then do
         address 'TASKMAN.1' 'CPU'
         parse var result total .
-        address 'FBENCH.1' 'FLOWVALUE "All programs CPU after a run"' total '%'
+        address 'FBENCH.1' 'FLOWVALUE RUNCPU' total '%'
     end
 end
 
@@ -165,9 +172,9 @@ if taskman then do
     address 'TASKMAN.1' 'UNWATCH EDWORD'
     parse var result samples avg peak all .
     address 'TASKMAN.1' 'RATE' oldrate
-    'FLOWVALUE "EdWord CPU, average over the workflow"' avg '%'
-    'FLOWVALUE "EdWord CPU, peak sample"' peak '%'
-    'FLOWVALUE "All programs CPU, average"' all '%'
+    'FLOWVALUE EDCPU' avg '%'
+    'FLOWVALUE EDPEAK' peak '%'
+    'FLOWVALUE ALLCPU' all '%'
     'FLOWNOTE TaskMan sampled EdWord' samples 'times (every 250 ms): average' avg'%, peak' peak'%.'
 end
 else 'FLOWNOTE TaskMan had no CPU figures on this system.'

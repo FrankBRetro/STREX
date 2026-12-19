@@ -32,7 +32,10 @@ that isn't running (`ADDRESS COMMAND 'RUN ...'`) and waits for its port
      then saved as an IMG; a different spirograph each run
    - **EdWord**: inserts the spirograph, then saves and closes the document
 4. **TaskMan**: EdWord's average and peak CPU use over the whole workflow
-   go to Fbench as measurements
+   go to Fbench as measurements. The script gives them short names
+   (`FLOWVALUE EDCPU 23.4 %`) and Fbench's `LABEL` gives them the names
+   the report shows (`LABEL EDCPU EdWord CPU, average over the workflow
+   (TaskMan)`); `FLOWTITLE` sets the report's heading
 5. **Fbench** writes the report, `WORKFLOW.PDF` and `WORKFLOW.TXT`: runs,
    minimum / average / median / maximum time, each step's share, the
    `PLOT` commands a second, the CPU figures, notes, every run as a bar,
