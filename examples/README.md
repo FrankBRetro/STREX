@@ -25,11 +25,15 @@ that isn't running (`ADDRESS COMMAND 'RUN ...'`) and waits for its port
    - **EdWord**: a new document with some text
    - **FView**: opens the picture, makes it half the size in 16 colours
      (`RESIZE 50% SMOOTH`, `REDUCE 16`) and exports it as an IMG
+   - **FPaint**: opens that IMG and puts a text watermark on it, bottom
+     right, in its lightest colour, every other pixel (`NEAREST`,
+     `TEXTSIZE`, `TEXT x y STIPPLE text`)
    - **EdWord**: inserts that picture (`PICTURE`, `PICTURESIZE`, `PICTUREWRAP`)
    - **FPaint**: a spirograph, worked out in REXX (ARexx has no `SIN()`, so
      two vectors are turned by a fixed angle each step) and plotted **one
      `PLOT` command per pixel**, a new colour for each turn of the wheel,
-     then saved as an IMG; a different spirograph each run
+     then watermarked the same way and saved as an IMG; a different
+     spirograph each run
    - **EdWord**: inserts the spirograph, then saves and closes the document
 4. **TaskMan**: EdWord's average and peak CPU use over the whole workflow
    go to Fbench as measurements. The script gives them short names
@@ -39,7 +43,8 @@ that isn't running (`ADDRESS COMMAND 'RUN ...'`) and waits for its port
 5. **Fbench** writes the report, `WORKFLOW.PDF` and `WORKFLOW.TXT`: runs,
    minimum / average / median / maximum time, each step's share, the
    `PLOT` commands a second, the CPU figures, notes, every run as a bar,
-   and the system.
+   the system, and every step of every run with its time, the run's time
+   so far and the cumulative time since the test began.
 
 One `PLOT` per pixel is on purpose: each is a round trip from the script
 to FPaint and back, so the spirograph step measures what a STREX command
@@ -48,7 +53,8 @@ command (`PLOT x y x y ...`), and `UPDATE OFF` holds the redrawing back.
 
 It needs STREX's `REXXD.PRG` running under MultiTOS, XaAES, MagiC or
 Geneva, and EdWord 3.4, Fbench 1.4, FView 1.11, FPaint 1.1 and TaskMan 1.1
-or later.
+or later. FPaint writes the watermark with its own text tool, so the font
+is the Text window's (`FONT` chooses another).
 
 ### How it was tested
 

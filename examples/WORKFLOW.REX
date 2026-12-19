@@ -16,9 +16,11 @@
    4  FView: opens the picture
    5  FView: converts it (half the size, 16 colours)
    6  FView: exports it to an IMG file
+      FPaint: opens it and puts a text watermark on it
    7  EdWord: inserts that picture into the document
    8  FPaint: a spirograph, worked out here in REXX and plotted a
-      pixel at a time (one PLOT command each), saved as an IMG
+      pixel at a time (one PLOT command each), with the watermark too,
+      saved as an IMG
    9  EdWord: inserts the spirograph
    10 EdWord: saves and closes the document
    and after the last run:
@@ -34,6 +36,7 @@ prog.FVIEW   = 'C:\FVIEW\FVIEW.PRG'
 prog.FPAINT  = 'C:\FPAINT\FPAINT.PRG'
 prog.TASKMAN = 'C:\TASKMAN\TASKMAN.APP'
 spiros = '96 60 54;105 30 50;75 45 40;80 50 60;100 40 30'   /* ring, wheel, pen */
+mark = 'STREX'                                              /* the watermark */
 
 parse arg runs pic folder .
 if runs = '' then runs = 5
@@ -71,6 +74,8 @@ address 'TASKMAN.1'
 'WATCH EDWORD'
 taskman = (rc = 0)
 if ~taskman then say 'TaskMan has no CPU figures here: going on without them.'
+
+address 'FPAINT.1' 'FONTSIZE 8'         /* the watermark's size */
 
 /* the picture for FView: one drawn in FPaint if none was given */
 if pic = '' then do
@@ -115,6 +120,16 @@ do run = 1 to runs
     'CLOSE'
     call step 'FView: export as IMG'
 
+    /* ... on to FPaint for a watermark */
+    address 'FPAINT.1'
+    'OPEN' fvpic
+    if rc > 0 then call fail 'FPaint could not open' fvpic
+    call watermark
+    'SAVE' fvpic
+    if rc > 0 then call fail 'FPaint could not save' fvpic
+    'CLOSE FORCE'
+    call step 'FPaint: watermark on the FView picture'
+
     /* 7: into the document */
     address 'EDWORD.1'
     'PICTURE' fvpic
@@ -134,8 +149,10 @@ do run = 1 to runs
     pixels = pixels + n
     ms = step('FPaint: spirograph, a PLOT for each pixel')
     if ms > 0 then address 'FBENCH.1' 'FLOWVALUE PLOTS' n * 1000 % ms '/s'
-    spic = folder'SPIRO'run'.IMG'
     address 'FPAINT.1'
+    call watermark
+    call step 'FPaint: watermark on the spirograph'
+    spic = folder'SPIRO'run'.IMG'
     'SAVE' spic
     if rc > 0 then call fail 'FPaint could not save' spic
     'CLOSE FORCE'
@@ -275,6 +292,19 @@ do turn = 1 to turns
     end
 end
 return n
+
+/* the watermark, bottom right in FPaint's picture: in its lightest
+   colour, every other pixel so the picture shows through */
+watermark:
+'INFO'
+parse var result pw ph .
+'NEAREST 255 255 255'
+'PEN' result
+'TEXTSIZE' mark
+if rc > 0 then call fail 'FPaint could not write the watermark'
+parse var result tw th .
+'TEXT' pw - tw - 3 ph - th - 2 'STIPPLE' mark
+return
 
 /* a picture for FView when none was given: circles and boxes in FPaint */
 source_picture:
