@@ -35,6 +35,22 @@ then `tests/ipc.sh`, which starts REXXD and two RXTEST hosts and runs
 The Atari targets use `m68k-atari-mint-gcc`, mintlib and GEMLib. Change the
 prefix with `make atari CROSS=...` if yours is different.
 
+### All the programs at once
+
+`tools/build-all.sh` builds STREX and every program with a STREX port
+(EdWord, Fbench, FView, FArchive, FPaint, TaskMan), from their folders
+beside this one, and installs them on the Atari drives: the folders Hatari
+uses as GEMDOS drives, by default in `~/bin/emulator/Atari/Drives`. Each
+program goes in a folder of its own at the top of C: (`C:\STREX`,
+`C:\EDWORD`, `C:\FBENCH`, `C:\FVIEW`, `C:\FARCHIVE`, `C:\FPAINT`,
+`C:\TASKMAN`), where `examples/WORKFLOW.REX` looks for them. Copies in
+older places are moved to a backup folder beside the drives, keeping their
+settings. `--dry-run` shows what it would do; `--help` tells you the rest.
+
+`tools/release-all.sh` makes a release zip of each (and one of all seven),
+and with `--publish` makes their releases on GitHub with `gh`, after
+checking that each project is committed and pushed, and asking.
+
 ## Using RX
 
 ```
@@ -234,6 +250,7 @@ or on real hardware.
 | `rexxst.h`    | the SDK: port API and message protocol                       |
 | `rxsdk.c`     | the SDK: ports for programs, and sending commands (AES / Unix sockets) |
 | `rexxd.c`     | REXXD, the port registry                                     |
+| `tools/`      | `build-all.sh` and `release-all.sh`: every program with a port, built, installed on the drives, released |
 
 The core keeps all state in an `Rx` (one per running program) or an
 `RxSession` (shared queue, Clip List, Library List, host hook). The only
