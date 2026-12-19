@@ -1,0 +1,3 @@
+     2 *-* say nosuchfunction(1)
++++ Error 15 in line 2: Function not found
+rc=10

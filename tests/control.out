@@ -1,0 +1,24 @@
+two
+I thought so
+ 1 4 7 10
+***
+ 1 2 3
+ 10 8 6
+ 1 3
+j 4
+n 3
+ 11 21
+simple do
+break 1
+interp 2
+x= 5
+loop 1
+after signal
+result sub1 value
+result after nores LIT
+    39 *-* address rexx 'no_such_program_xyz'
++++ Command returned 5
+error trapped rc= 5 line 39
+syntax trapped 47 Arithmetic conversion error line 43
+novalue at line 47
+rc=3

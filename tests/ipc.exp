@@ -1,0 +1,15 @@
+0 hello world
+0 42
+     6 *-* 'FAIL'
++++ Command returned 10
+10
+     7 *-* 'BOGUS'
++++ Command returned 20
+20
+0 20000
+0 second copy
+RXTEST.1
+error 13 Host environment not found
+0
+0
+rc=0

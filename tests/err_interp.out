@@ -1,0 +1,3 @@
+     2 *-* interpret x
++++ Error 43 in line 2: Nesting limit exceeded
+rc=10

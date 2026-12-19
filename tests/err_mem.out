@@ -1,0 +1,3 @@
+     2 *-* x.i = copies("x", 100)
++++ Error 3 in line 2: Insufficient memory
+rc=20

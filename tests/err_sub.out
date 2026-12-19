@@ -1,0 +1,3 @@
+     5 *-* y = "abc" + 1
++++ Error 47 in line 5: Arithmetic conversion error
+rc=10

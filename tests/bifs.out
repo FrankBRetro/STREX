@@ -1,0 +1,38 @@
+1 0 5.35 0
+7 1 1
+1 7 1
+1 1 1
+011000010110001001100011 32 65535 -1 616263
+[ abc  ] |+abc++| 234
+whynot 1234
+4 0 5
+abcabcabc 1 NUM 1 0
+156 [Tell story] [one two ]
+Invalid expression 49 2 0 4
+ab12345 ++-123-- 2 5
+123 123456++ 5
+3 -1.0
+bbcd 123-4----
+2 0 4
+why not? 3456 ++123456
+1 -1 0 [a b c] a--b--c
+abc [abc  ] abc
+23456 name==
+is the the time []
+LIT LIT BAD
+12 VAR
+321++ LOW 1001
+4 ONE FINE DAY
+0 4 4
+is 8 5 3
+1 1 abcdef 000102030405
+FF 255 -1 -1 A FFFF
+  3.14 -2 7.000 12.7 0
+2 3
+1 df0:s path 1 1 []
+1 0 1 1 1
+5 1 0 9 0 SCIENTIFIC
+1 1 1 1
+Function not found [] /* built-in functions, mostly the ARexx manual's own examples */
+0 REXX N
+rc=0

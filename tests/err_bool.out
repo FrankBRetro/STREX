@@ -1,0 +1,3 @@
+     2 *-* if 2
++++ Error 46 in line 2: Boolean value not 0 or 1
+rc=10

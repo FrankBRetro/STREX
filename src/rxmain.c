@@ -1,0 +1,125 @@
+/*
+ * STREX - rxmain.c: the RX command (RX.TTP on the Atari).
+ * Copyright (c) 2026 Francis C Bullen. MIT licence.
+ *
+ *   rx [-m kbytes] [-p host] program [argument string...]
+ *   rx [-m kbytes] [-p host] -e "source" [argument string...]
+ *
+ * The program is searched for as given, then with .REX, in the current
+ * directory and then along REXXPATH (default C:\REXX on the Atari).
+ * Everything after the program name becomes the single argument string,
+ * as with ARexx's RX.  The exit status is the program's return code.
+ *
+ *   -m kbytes  cap the program's heap (default 256 KB on the Atari,
+ *              unlimited elsewhere; 0 = unlimited)
+ *   -p host    initial host address (default REXX)
+ */
+#include <stdlib.h>
+#include <string.h>
+#include "rexx.h"
+#include "rexxst.h"
+
+#if defined(__MINT__)
+long _stksize = 96L * 1024;             /* C stack for nested calls        */
+#define DEFLIMIT (256L * 1024)
+#define STACKUSE (80L * 1024)           /* leave 16 KB for leaf routines   */
+#else
+#define DEFLIMIT 0L
+#define STACKUSE (6L * 1024 * 1024)
+#endif
+
+static RxSession ses;
+
+static long rx_atol(const char *s)
+{
+    long v = 0;
+    while (*s >= '0' && *s <= '9') v = v * 10 + (*s++ - '0');
+    return v;
+}
+
+static void on_int(void)
+{
+    ses.brk[0] = 1;
+}
+
+static void usage(void)
+{
+    plat_puts(RX_NAME " " RX_VERSION " - ARexx compatible interpreter for Atari ST/MiNT" RX_EOL
+              "Copyright (c) 2026 Francis C Bullen. MIT licence." RX_EOL
+              "usage: rx [-m kbytes] [-p host] program [args]" RX_EOL
+              "       rx [-m kbytes] [-p host] -e \"source\" [args]" RX_EOL);
+}
+
+static char *join(int argc, char **argv, int from)
+{
+    long n = 1;
+    int i;
+    char *s;
+    for (i = from; i < argc; i++) n += (long)strlen(argv[i]) + 1;
+    s = (char *)malloc((size_t)n);
+    if (!s) return 0;
+    s[0] = 0;
+    for (i = from; i < argc; i++) {
+        if (i > from) strcat(s, " ");
+        strcat(s, argv[i]);
+    }
+    return s;
+}
+
+int main(int argc, char **argv)
+{
+    int i = 1, rc;
+    const char *volatile host = 0;
+    const char *src = 0;
+    char path[512];
+    char *arg;
+
+    rx_session_init(&ses);
+    ses.memlimit = DEFLIMIT;
+    ses.stacklimit = STACKUSE;
+    while (i < argc && argv[i][0] == '-' && argv[i][1]) {
+        if (!strcmp(argv[i], "-m") && i + 1 < argc) { ses.memlimit = rx_atol(argv[i + 1]) * 1024L; i += 2; }
+        else if (!strcmp(argv[i], "-p") && i + 1 < argc) { host = argv[i + 1]; i += 2; }
+        else if (!strcmp(argv[i], "-e") && i + 1 < argc) { src = argv[i + 1]; i += 2; break; }
+        else if (!strcmp(argv[i], "--")) { i++; break; }
+        else { usage(); return 20; }
+    }
+    if (!src && i >= argc) { usage(); return 20; }
+    plat_onint(on_int);
+
+    if (src) {
+        arg = join(argc, argv, i);
+        rc = rx_run_string(&ses, src, (long)strlen(src), arg && *arg ? arg : 0, host);
+        free(arg);
+    } else {
+        Str *a[1];
+        Rx *tmp;
+        int ok;
+        volatile int n = 0;
+        if (!rx_find_program(&ses, argv[i], path, sizeof(path))) {
+            plat_puts("+++ Error 1: Program not found: ");
+            plat_puts(argv[i]);
+            plat_puts(RX_EOL);
+            rx_session_free(&ses);
+            rxs_client_exit();
+            return 5;
+        }
+        arg = join(argc, argv, i + 1);
+        /* the argument string is passed through a scratch Rx so that it
+         * lives in tracked memory like every other string */
+        tmp = rx_new(&ses, 0);
+        {
+            jmp_buf jb;
+            tmp->jb = &jb;
+            if (setjmp(jb)) { rx_delete(tmp); free(arg); return 20; }
+            if (arg && *arg) { a[0] = str_cstr(tmp, arg); n = 1; }
+            tmp->jb = 0;
+        }
+        rc = rx_run_file(&ses, 0, path, 0, a, n, 0, 0, 0, host, &ok);
+        rx_delete(tmp);
+        free(arg);
+    }
+    rx_session_free(&ses);
+    rxs_client_exit();
+    return rc;
+}

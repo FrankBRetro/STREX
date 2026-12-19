@@ -1,0 +1,3 @@
+build/
+*.o
+tests/iotest.tmp
