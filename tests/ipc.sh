@@ -11,7 +11,7 @@ n=0; while [ ! -S "$STREX_DIR/REXXD" ] && [ $n -lt 50 ]; do sleep 0.1; n=$((n+1)
 n=0; while [ ! -s "$STREX_DIR/h1.txt" ] && [ $n -lt 50 ]; do sleep 0.1; n=$((n+1)); done
 "$B/rxhost" > "$STREX_DIR/h2.txt" & H2=$!
 n=0; while [ ! -s "$STREX_DIR/h2.txt" ] && [ $n -lt 50 ]; do sleep 0.1; n=$((n+1)); done
-out=$(timeout 20 "$B/rx" "$T/ipc.rex" < /dev/null 2>&1; echo "rc=$?")
+out=$(timeout 20 "$B/rx" "$T/ipc.rex" "$B/rxhost > /dev/null" < /dev/null 2>&1; echo "rc=$?")
 names="$(cat "$STREX_DIR/h1.txt") $(cat "$STREX_DIR/h2.txt")"
 n=0; while kill -0 $H1 2>/dev/null || kill -0 $H2 2>/dev/null; do
     n=$((n+1)); [ $n -gt 20 ] && { kill $H1 $H2 2>/dev/null; echo "FAIL: hosts did not quit"; }

@@ -8,8 +8,14 @@ Copyright (c) 2026 Francis C Bullen. MIT licence (see `LICENSE`).
 It has the interpreter core (`RX.TTP`, phase 1) and the first part of
 phase 2: `REXXD.PRG`, the resident process that hands out and finds
 ports, and the SDK (`src/rexxst.h`, `src/rxsdk.c`) that gives a program a
-port such as `EDWORD.1` for scripts to `ADDRESS`. EdWord 3.4.0 is the first
-program with one.
+port such as `EDWORD.1` for scripts to `ADDRESS`.
+
+Programs with a port so far: EdWord 3.4 (`EDWORD.1`), Fbench 1.4
+(`FBENCH.1`), FView 1.11 (`FVIEW.1`), FPaint 1.1 (`FPAINT.1`), TaskMan 1.1
+(`TASKMAN.1`) and FArchive 1.7 (`FARCHIVE.1`). Each has its commands in its
+own README and example scripts with it. `examples/WORKFLOW.REX` drives all
+of them but FArchive at once, as a proof of concept (see
+`examples/README.md`).
 
 ## Building
 
@@ -57,7 +63,7 @@ REXXD:
 
 | Address   | What a command does                                         |
 |-----------|-------------------------------------------------------------|
-| `COMMAND` | runs a program: through `$SHELL -c` if `SHELL` is set, otherwise the first word is found as given or along `PATH` (trying `.TTP`, `.PRG`, `.TOS`, `.APP`) and run with `Pexec`; arguments over 124 bytes use the ARGV convention |
+| `COMMAND` | runs a program: through `$SHELL -c` if `SHELL` is set, otherwise the first word is found as given or along `PATH` (trying `.TTP`, `.PRG`, `.TOS`, `.APP`) and run with `Pexec`; arguments over 124 bytes use the ARGV convention. `RUN prog [args]` starts it without waiting: a GEM program through the AES (`shel_write`), beside the others, a TOS program with `Pexec` mode 100 (MiNT) |
 | `REXX`    | runs another REXX program: first word is the program name, the rest is its argument string (`OPTIONS RESULTS` returns its result) |
 
 Any other address is looked up with REXXD; if REXXD isn't running or no
@@ -70,7 +76,8 @@ REXXD is STREX's RexxMast. Run `REXXD.PRG` at boot under MultiTOS, XaAES,
 MagiC or Geneva (for example `run C:\STREX\REXXD.PRG` in GEM.CNF, or MagiC's
 START folder). It has no window. A program registers a base name
 (`EDWORD`) and gets the first free unit (`EDWORD.1`, `EDWORD.2`...); port
-names are at most 10 characters. When REXXD starts, it tells every running
+names are at most 10 characters, so a base name has up to 8 (`FARCHIVE`,
+with units 1 to 9; up to 7 characters get units to 99). When REXXD starts, it tells every running
 program, so programs started before it register then.
 
 Registering and looking up are AES messages with the name inside the
@@ -91,6 +98,17 @@ in the main loop so kept commands run); `rxs_close()` before
 returns an ARexx return code; `rxs_set_result()` sets RESULT. Commands
 that arrive while one is running (a dialog with its own event loop) wait
 in a queue.
+
+A command that starts a long job (loading a file in a background worker)
+can answer later instead of making the program wait: the handler calls
+`rxs_defer(res)`, keeps the ticket and returns `RXS_DEFERRED`; when the job
+is done the program calls `rxs_reply(port, ticket, rc, result, len)`. The
+script waits as for any command, and other commands run meanwhile. FView
+and FArchive answer their loading, tools and archive jobs this way.
+
+Two calls are for scripts and launchers rather than hosts:
+`rxs_exists(port)` (what `SHOW('P', name)` uses) and `rxs_launch(prog,
+args)` (what `ADDRESS COMMAND 'RUN ...'` uses).
 
 Using the SDK is optional at run time. Without a multitasking system
 (MiNT, MagiC or Geneva in the cookie jar), with an AES that runs one
@@ -132,7 +150,9 @@ Everything in chapters 3 to 8 of the ARexx User's Reference Manual:
   fast path through ordinary 32-bit maths.
 - **Built-in functions:** all 78 in the manual, plus D2X, X2D, DATE,
   FORMAT, TRUNC, WORDPOS, FIND, QUEUED, SOURCELINE, DIGITS, FUZZ and
-  FORM. IMPORT, EXPORT, STORAGE, GETSPACE and FREESPACE only work on the
+  FORM, and DELAY(ticks) and MAKEDIR(name) from rexxsupport.library
+  (DELAY counts 1/50 s and sleeps without busy waiting under MiNT and
+  MagiC). SHOW('P', name) asks REXXD whether a program has that port. IMPORT, EXPORT, STORAGE, GETSPACE and FREESPACE only work on the
   Atari (they need 32-bit pointers).
 - **Function search order** as in the manual: internal label, built-in,
   then an external program file. Libraries added with ADDLIB are listed
@@ -225,11 +245,11 @@ lets REXXD run several scripts in one copy of the code.
 ## Next steps
 
 1. **More of REXXD:** the Clip List and Library List shared between
-   scripts, `SHOW('P')` from the registry, and the `RXSET`, `RXC`, `HI`,
-   `TS`, `TE`, `TCO` and `TCC` commands for MSH.
+   scripts, a list of all ports for `SHOW('P')` without a name, and the
+   `RXSET`, `RXC`, `HI`, `TS`, `TE`, `TCO` and `TCC` commands for MSH.
 2. **Script scheduling inside REXXD:** each script needs its own C stack
    to switch between them while they wait for host replies. Stack use per
    REXX call level is the number to keep down, which is why buffers are
    kept off the recursive path.
-3. **More hosts:** Fbench and FPaint after EdWord.
+3. **More hosts:** MSH and Directory Opus ST, then XGDOS and EdCounts.
 4. **GEMScript bridge**, then `.RXL` function libraries.

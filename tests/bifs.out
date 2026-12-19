@@ -35,4 +35,5 @@ FF 255 -1 -1 A FFFF
 1 1 1 1
 Function not found [] /* built-in functions, mostly the ARexx manual's own examples */
 0 REXX N
+delay 0 1
 rc=0

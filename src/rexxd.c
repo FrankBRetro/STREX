@@ -23,7 +23,7 @@
 #define MAXPORTS 32
 
 typedef struct Port {
-    char  base[8];
+    char  base[9];
     short unit;                 /* 0: free slot                          */
     short apid;                 /* Atari: the host's ap_id               */
     int   fd;                   /* host builds: registration connection  */
@@ -52,20 +52,24 @@ static int same(const char *a, const char *b)
 }
 
 /* a new port for base; returns it, or NULL when full */
-static Port *add_port(const char *base)
+static Port *add_port(const char *name)
 {
     int i, u, used;
     Port *free_slot = 0;
+    char base[9];
+    for (i = 0; i < 8 && name[i]; i++) base[i] = name[i];      /* 8 at most */
+    base[i] = 0;
     for (i = 0; i < MAXPORTS; i++) if (!ports[i].unit && !free_slot) free_slot = &ports[i];
     if (!free_slot) return 0;
-    for (u = 1; u < 100; u++) {
+    /* port names are 10 characters at most: an 8 character base, .1 to .9 */
+    for (u = 1; u < (strlen(base) >= 8 ? 10 : 100); u++) {
         for (used = 0, i = 0; i < MAXPORTS; i++)
             if (ports[i].unit == u && same(ports[i].base, base)) used = 1;
         if (!used) break;
     }
-    if (u == 100) return 0;
+    if (u == (strlen(base) >= 8 ? 10 : 100)) return 0;
     memset(free_slot, 0, sizeof(Port));
-    for (i = 0; i < 7 && base[i]; i++) free_slot->base[i] = (char)up((unsigned char)base[i]);
+    for (i = 0; i < 8 && base[i]; i++) free_slot->base[i] = (char)up((unsigned char)base[i]);
     free_slot->unit = (short)u;
     free_slot->fd = -1;
     return free_slot;
@@ -86,7 +90,7 @@ static Port *find_port(const char *name)
 /* ===================================================================== */
 #if defined(__MINT__) || defined(__atarist__)
 /* ===================================================================== */
-#include <osbind.h>
+#include <mint/osbind.h>
 #include <gem.h>
 
 static short me;

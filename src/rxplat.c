@@ -23,9 +23,9 @@
 #include "rexxst.h"
 
 #if defined(__MINT__)
-#include <osbind.h>
-#include <mintbind.h>
-#include <basepage.h>
+#include <mint/osbind.h>
+#include <mint/mintbind.h>
+#include <mint/basepage.h>
 #define ATARI 1
 #else
 #include <stdio.h>
@@ -126,6 +126,29 @@ static void tod_read(unsigned *t, long *el)
     *el = tod_known ? tk - tod_tick : -1;
 }
 #endif
+
+int plat_mkdir(const char *name)
+{
+#ifdef ATARI
+    return Dcreate(name) == 0 ? 0 : -1;
+#else
+    return mkdir(name, 0777) == 0 ? 0 : -1;
+#endif
+}
+
+void plat_sleep(long ms)
+{
+#ifdef ATARI
+    /* MiNT and MagiC: Fselect with no files is a sleep; plain TOS: wait */
+    if (ms <= 0) return;
+    if (Fselect((unsigned short)(ms > 60000L ? 60000L : ms), 0L, 0L, 0L) == -32L) {
+        long end = ticks() + (ms + 4) / 5;
+        while (ticks() < end) ;
+    }
+#else
+    if (ms > 0) usleep((useconds_t)ms * 1000);
+#endif
+}
 
 void plat_tod(int *h, int *m, int *s, long *us)
 {
@@ -398,7 +421,7 @@ static long fill(PFile *f)
         lb[0] = 200;
         lb[1] = 0;
         Cconrs((char *)lb);
-        Cconws("\r\n");
+        (void)Cconws("\r\n");
         n = lb[1];
         if (n == 1 && (lb[2] == 4 || lb[2] == 26)) return 0;
         memcpy(f->buf, lb + 2, (size_t)n);
@@ -622,8 +645,42 @@ static int eqi(const char *a, const char *b)
     return *a == *b;
 }
 
+/* RUN prog [args]: start a program without waiting (GEM programs beside
+ * the others); rc 0 started, 10 not */
+static long run_background(const char *cmd, long cmdlen)
+{
+    char prog[256], *args;
+    long i = 0, n;
+    int r;
+    while (i < cmdlen && cmd[i] == ' ') i++;
+    n = i;
+    while (i < cmdlen && cmd[i] != ' ') i++;
+    if (i == n || i - n > 255) return 10;
+#ifdef ATARI
+    if (!find_prog(prog, sizeof(prog), cmd + n, i - n)) return 10;
+#else
+    memcpy(prog, cmd + n, (size_t)(i - n));
+    prog[i - n] = 0;
+#endif
+    while (i < cmdlen && cmd[i] == ' ') i++;
+    args = (char *)malloc((size_t)(cmdlen - i) + 1);
+    if (!args) return 10;
+    memcpy(args, cmd + i, (size_t)(cmdlen - i));
+    args[cmdlen - i] = 0;
+    r = rxs_launch(prog, args);
+    free(args);
+    return r == 0 ? 0 : 10;
+}
+
 static long run_command(const char *cmd, long cmdlen)
 {
+    {   /* RUN: in the background */
+        long i = 0;
+        while (i < cmdlen && cmd[i] == ' ') i++;
+        if (cmdlen - i > 4 && (cmd[i] == 'R' || cmd[i] == 'r') && (cmd[i + 1] == 'U' || cmd[i + 1] == 'u') &&
+            (cmd[i + 2] == 'N' || cmd[i + 2] == 'n') && cmd[i + 3] == ' ')
+            return run_background(cmd + i + 4, cmdlen - i - 4);
+    }
 #ifdef ATARI
     char prog[256];
     const char *sh = getenv("SHELL");

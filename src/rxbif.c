@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "rexx.h"
+#include "rexxst.h"
 
 #define A(i) (argc > (i) ? argv[i] : (Str *)0)
 
@@ -895,6 +896,34 @@ static Str *f_trunc(Rx *rx, int argc, Str **argv)
     return rx_trunc(rx, argv[0], A(1) ? nonneg(rx, A(1)) : 0);
 }
 
+/* MAKEDIR(name): a new folder, as rexxsupport.library's; 1 made, 0 not */
+static Str *f_makedir(Rx *rx, int argc, Str **argv)
+{
+    char path[256];
+    long n;
+    nargs(rx, argc, 1, 1);
+    n = argv[0]->len < 255 ? argv[0]->len : 255;
+    memcpy(path, argv[0]->d, (size_t)n);
+    path[n] = 0;
+    while (n > 1 && (path[n - 1] == '\\' || path[n - 1] == '/')) path[--n] = 0;
+    return B(rx, plat_mkdir(path) == 0);
+}
+
+/* DELAY(ticks): wait, in 1/50 s as rexxsupport.library's DELAY; Control-C
+ * (BREAK_C) or HALT ends the wait early */
+static Str *f_delay(Rx *rx, int argc, Str **argv)
+{
+    long t;
+    nargs(rx, argc, 1, 1);
+    t = nonneg(rx, argv[0]) * 20L;              /* ms */
+    while (t > 0 && !rx->ses->brk[0] && !rx->ses->halt) {
+        long step = t > 100 ? 100 : t;
+        plat_sleep(step);
+        t -= step;
+    }
+    return str_long(rx, 0);
+}
+
 static Str *f_digits(Rx *rx, int argc, Str **argv) { (void)argv; nargs(rx, argc, 0, 0); return str_long(rx, rx->fr->digits); }
 static Str *f_fuzz(Rx *rx, int argc, Str **argv) { (void)argv; nargs(rx, argc, 0, 0); return str_long(rx, rx->fr->fuzz); }
 static Str *f_form(Rx *rx, int argc, Str **argv)
@@ -1346,7 +1375,18 @@ static Str *f_show(Rx *rx, int argc, Str **argv)
         break;
     }
     case 'F': { RxFile *f; for (f = rx->files; f; f = f->next) SHOWITEM(f->name->d, f->name->len); break; }
-    case 'P': break;
+    case 'P':                   /* ports: REXX, and any REXXD knows */
+        if (name) {
+            char pn[16];
+            if (name->len == 4 && !memcmp(name->d, "REXX", 4)) { str_unref(rx, r); return B(rx, 1); }
+            if (name->len > 15) { str_unref(rx, r); return B(rx, 0); }
+            memcpy(pn, name->d, (size_t)name->len);
+            pn[name->len] = 0;
+            str_unref(rx, r);
+            return B(rx, rxs_exists(pn));
+        }
+        SHOWITEM("REXX", 4);    /* (REXXD can't list its ports yet) */
+        break;
     default: rx_error(rx, 18);
     }
 #undef SHOWITEM
@@ -1657,14 +1697,14 @@ static const BifEnt bifs[] = {          /* sorted by name */
     { "CENTRE", f_center }, { "CLOSE", f_close }, { "COMPARE", f_compare },
     { "COMPRESS", f_compress }, { "COPIES", f_copies }, { "D2C", f_d2c },
     { "D2X", f_d2x }, { "DATATYPE", f_datatype }, { "DATE", f_date },
-    { "DELSTR", f_delstr }, { "DELWORD", f_delword }, { "DIGITS", f_digits },
+    { "DELAY", f_delay }, { "DELSTR", f_delstr }, { "DELWORD", f_delword }, { "DIGITS", f_digits },
     { "EOF", f_eof }, { "ERRORTEXT", f_errortext }, { "EXISTS", f_exists },
     { "EXPORT", f_export }, { "FIND", f_find }, { "FORM", f_form },
     { "FORMAT", f_format }, { "FREESPACE", f_freespace }, { "FUZZ", f_fuzz },
     { "GETCLIP", f_getclip }, { "GETSPACE", f_getspace }, { "HASH", f_hash },
     { "IMPORT", f_import }, { "INDEX", f_index }, { "INSERT", f_insert },
     { "LASTPOS", f_lastpos }, { "LEFT", f_left }, { "LENGTH", f_length },
-    { "MAX", f_max }, { "MIN", f_min }, { "OPEN", f_open },
+    { "MAKEDIR", f_makedir }, { "MAX", f_max }, { "MIN", f_min }, { "OPEN", f_open },
     { "OVERLAY", f_overlay }, { "POS", f_pos }, { "PRAGMA", f_pragma },
     { "QUEUED", f_queued }, { "RANDOM", f_random }, { "RANDU", f_randu },
     { "READCH", f_readch }, { "READLN", f_readln }, { "REMLIB", f_remlib },

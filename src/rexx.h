@@ -367,6 +367,8 @@ int   plat_chdir(const char *dir);
 char *plat_getcwd(char *buf, long size);
 long  plat_pid(void);
 int   plat_exists(const char *name);
+void  plat_sleep(long ms);                     /* without busy waiting */
+int   plat_mkdir(const char *name);            /* 0 made, -1 not      */
 PFile *plat_stdin(void);
 PFile *plat_stdout(void);
 void  plat_puts(const char *s);                /* to stdout           */
