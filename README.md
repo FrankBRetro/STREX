@@ -183,8 +183,8 @@ Everything in chapters 3 to 8 of the ARexx User's Reference Manual:
 
 ### Differences from ARexx worth knowing
 
-- `PARSE VERSION` returns `STREX V0.10 cpu fpu video freq`, e.g.
-  `STREX V0.10 68000 NONE PAL 50HZ`. Host builds report `HOST`.
+- `PARSE VERSION` returns `STREX V0.11 cpu fpu video freq`, e.g.
+  `STREX V0.11 68000 NONE PAL 50HZ`. Host builds report `HOST`.
 - Default program extension is `.REX` (8.3 names), not `.rexx`.
 - When a template splits words, the blank that ends a word is removed
   and the last variable gets the rest (the REXX standard). The manual's
