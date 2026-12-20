@@ -39,11 +39,11 @@
    Needs STREX's REXXD running under MultiTOS, XaAES, MagiC or Geneva.
    Change the paths below to where the programs are.                    */
 
-prog.FBENCH  = 'C:\FBENCH\FBENCH.PRG'
-prog.EDWORD  = 'C:\EDWORD\EDWORD.PRG'
-prog.FVIEW   = 'C:\FVIEW\FVIEW.PRG'
-prog.FPAINT  = 'C:\FPAINT\FPAINT.PRG'
-prog.TASKMAN = 'C:\TASKMAN\TASKMAN.APP'
+prog.FBENCH  = 'C:\APPS\FBENCH\FBENCH.PRG'
+prog.EDWORD  = 'C:\APPS\EDWORD\EDWORD.PRG'
+prog.FVIEW   = 'C:\APPS\FVIEW\FVIEW.PRG'
+prog.FPAINT  = 'C:\APPS\FPAINT\FPAINT.PRG'
+prog.TASKMAN = 'C:\APPS\TASKMAN\TASKMAN.APP'
 spiros = '96 60 54;105 30 50;75 45 40;80 50 60;100 40 30'   /* ring, wheel, pen */
 mark = 'STREX'                                              /* the watermark */
 lowmem = 1024 * 1024        /* less free than this: FView, FPaint quit after use */
