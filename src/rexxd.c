@@ -91,6 +91,7 @@ static Port *find_port(const char *name)
 #if defined(__MINT__) || defined(__atarist__)
 /* ===================================================================== */
 #include <mint/osbind.h>
+#include <mint/mintbind.h>
 #include <gem.h>
 
 static short me;
@@ -144,6 +145,16 @@ static void hello_all(void)
     }
 }
 
+static long jar_hit;
+static long jar_look(void)
+{
+    long *jar = *(long **)0x5a0L;
+    jar_hit = 0;
+    if (jar) for (; jar[0]; jar += 2) if (jar[0] == 0x4D694E54L /* MiNT */) { jar_hit = 1; break; }
+    return 0;
+}
+static int mint_here(void) { Supexec(jar_look); return (int)jar_hit; }
+
 int main(void)
 {
     short msg[8];
@@ -151,6 +162,14 @@ int main(void)
     me = appl_init();
     if (me < 0) return 1;
     if (appl_find("REXXD   ") != me) { appl_exit(); return 0; }    /* already running */
+    /* MiNT: a little above the other programs, so lookups are answered at
+     * once however busy the machine is (STREX_BOOST, default 2, 0 not) */
+    {
+        const char *e = getenv("STREX_BOOST");
+        int b = e && *e ? atoi(e) : 2;
+        if (b > 20) b = 20;
+        if (b > 0 && mint_here()) (void)Prenice(Pgetpid(), -b);
+    }
     if (aes_global[1] != 1) {
         static char title[] = "  STREX REXXD";
         menu_register(me, title);

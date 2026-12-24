@@ -13,6 +13,7 @@
 #if defined(__MINT__) || defined(__atarist__)
 #define RXS_ATARI 1
 #include <mint/osbind.h>
+#include <mint/mintbind.h>
 #include <gem.h>
 #else
 #include <stdio.h>
@@ -291,6 +292,67 @@ void rxs_close(RxsPort *p)
 
 /* ---- client ---------------------------------------------------------- */
 
+/* how the last command went, for RXTIMING(): ms finding the port (0 when
+ * it was known already) and ms from sending it to the reply */
+static long t_lookup, t_reply;
+void rxs_timing(long *lookup_ms, long *reply_ms) { *lookup_ms = t_lookup; *reply_ms = t_reply; }
+
+static long hz_now;
+static long hz_read(void) { hz_now = *(volatile long *)0x4baL; return 0; }
+static long ms_now(void) { Supexec(hz_read); return hz_now * 5L; }
+
+/* Priority while waiting for an answer (MiNT): the reply is taken at once
+ * however busy the machine is.  STREX_BOOST in the environment: how much
+ * higher (Prenice), 0 for not at all; 2 if it isn't set. */
+static int boost_level(void)
+{
+    static int b = -1;
+    if (b < 0) {
+        const char *e = getenv("STREX_BOOST");
+        b = e && *e ? atoi(e) : 2;
+        if (b < 0) b = 0;
+        if (b > 20) b = 20;
+        if (b && !cookie(0x4D694E54L /* MiNT */)) b = 0;
+    }
+    return b;
+}
+static int boosted;
+static void boost(int on)
+{
+    int b = boost_level();
+    if (!b || on == boosted) return;
+    if (Prenice(Pgetpid(), on ? -b : b) == -32) return;     /* no Prenice */
+    boosted = on;
+}
+
+/* The ports already found, so a command needn't ask REXXD first: if the
+ * program has gone (its ap_id isn't running) or doesn't answer within
+ * a few seconds, REXXD is asked again. */
+#define PCACHE 8
+static struct { char name[RXS_NAMEMAX + 1]; short apid; } pcache[PCACHE];
+static int pnext;
+
+static short cached(const char *name)
+{
+    int i;
+    for (i = 0; i < PCACHE; i++) if (pcache[i].name[0] && !strcmp(pcache[i].name, name)) return pcache[i].apid;
+    return -1;
+}
+static void forget(const char *name)
+{
+    int i;
+    for (i = 0; i < PCACHE; i++) if (!strcmp(pcache[i].name, name)) pcache[i].name[0] = 0;
+}
+static void remember(const char *name, short apid)
+{
+    int i;
+    forget(name);
+    for (i = 0; i < PCACHE && pcache[i].name[0]; i++) ;
+    if (i == PCACHE) { i = pnext; pnext = (pnext + 1) % PCACHE; }
+    strcpy(pcache[i].name, name);
+    pcache[i].apid = apid;
+}
+
 static short c_apid = -1;
 static int c_init;
 static void (*c_other)(short *msg);     /* the client's own messages */
@@ -312,29 +374,47 @@ static int client_init(void)
     return 0;
 }
 
-/* the ap_id of the program with that port, -1 none, -2 break */
-static short lookup(const char *port, volatile int *brk)
+/* the ap_id of the program with that port, -1 none, -2 break.  Waiting
+ * blocks in evnt_multi until REXXD answers (the timer only counts the
+ * time out).  A reply to the command *pend that comes meanwhile is noted
+ * in *replied.  REXXD has 3 seconds to answer; patient (for a command)
+ * waits longer on a busy machine, but only while REXXD can be seen to be
+ * running: where the AES can't tell (MagiC, AES before 4.0) it doesn't. */
+static short lookup_for(const char *port, volatile int *brk, void *pend, int *replied, int patient)
 {
     short msg[8], d, ev, rexxd;
     char name[RXS_NAMEMAX + 1];
-    int tries;
+    long until;
+    int more = 0;
     if (client_init() < 0 || strlen(port) > RXS_NAMEMAX) return -1;
     rexxd = rexxd_id();
     if (rexxd < 0) return -1;
     upcopy(name, port, RXS_NAMEMAX);
     send_msg(rexxd, RXS_LOOKUP, c_apid, 0, name);
-    for (tries = 0; tries < 30; tries++) {      /* up to 3 seconds */
+    until = ms_now() + 3000;                    /* REXXD answers at once unless the machine is very busy */
+    for (;;) {
         ev = evnt_multi(MU_MESAG | MU_TIMER, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                        msg, 100L, &d, &d, &d, &d, &d, &d);
+                        msg, 500L, &d, &d, &d, &d, &d, &d);
         if ((ev & MU_MESAG) && msg[0] == RXS_PORT && !strncmp((char *)(msg + 4), name, 8))
             return msg[3] >= 0 ? msg[3] : -1;
+        if ((ev & MU_MESAG) && pend && replied && msg[0] == RXS_REPLY && msg_ptr(msg) == pend) *replied = 1;
         if ((ev & MU_MESAG) && c_other && (msg[0] < RXS_HELLO || msg[0] > RXS_FREE)) c_other(msg);
         if (brk && *brk) return -2;
+        /* the time out counts only while REXXD is quiet: on a machine so
+         * busy that it can't answer in 3 s, wait as long as it is there */
+        if (ms_now() > until) {
+            if (!patient || aes_global[0] < 0x400) return -1;
+            if (rexxd_id() != rexxd || !alive(rexxd)) return -1;
+            until = ms_now() + 3000;
+            if (++more > 10) return -1;         /* 30 s more at most */
+        }
     }
-    return -1;
 }
 
-int rxs_exists(const char *port) { return lookup(port, 0) >= 0; }
+static short lookup(const char *port, volatile int *brk) { return lookup_for(port, brk, 0, 0, 1); }
+
+/* SHOW('P', name): a quick question, never the long wait */
+int rxs_exists(const char *port) { return lookup_for(port, 0, 0, 0, 0) >= 0; }
 
 int rxs_launch(const char *prog, const char *args)
 {
@@ -363,16 +443,30 @@ int rxs_send(const char *port, const char *cmd, long cmdlen, int wantres,
 {
     short msg[8], d, ev, host;
     RxsMsg *m;
-    int n = 0;
+    int from_cache, checked = 0, replied = 0;
+    char name[RXS_NAMEMAX + 1];
+    long t0, last;
     *rc = 0;
     *res = 0;
     *reslen = 0;
-    host = lookup(port, brk);
-    if (host == -2) return RXS_BREAK;
-    if (host < 0) return RXS_NOPORT;
+    t_lookup = t_reply = 0;
+    if (client_init() < 0 || strlen(port) > RXS_NAMEMAX) return RXS_NOPORT;
+    upcopy(name, port, RXS_NAMEMAX);
+    t0 = ms_now();
+    boost(1);
+    host = cached(name);
+    from_cache = host >= 0 && alive(host);
+    if (!from_cache) {
+        forget(name);
+        host = lookup(port, brk);
+        t_lookup = ms_now() - t0;
+        if (host == -2) { boost(0); return RXS_BREAK; }
+        if (host < 0) { boost(0); return RXS_NOPORT; }
+        remember(name, host);
+    }
 
     m = (RxsMsg *)gmalloc((long)sizeof(RxsMsg) + cmdlen);
-    if (!m) return RXS_NOMEM;
+    if (!m) { boost(0); return RXS_NOMEM; }
     memset(m, 0, sizeof(RxsMsg));
     m->magic = RXS_MAGIC;
     m->version = RXS_VERSION;
@@ -382,17 +476,38 @@ int rxs_send(const char *port, const char *cmd, long cmdlen, int wantres,
     m->cmdlen = cmdlen;
     memcpy(m->cmd, cmd, (size_t)cmdlen);
     m->cmd[cmdlen] = 0;
+    t0 = ms_now();
     send_msg(host, RXS_COMMAND, c_apid, m, 0);
+    last = t0;
     for (;;) {
+        /* blocks until a message comes; the timer is only for the checks */
         ev = evnt_multi(MU_MESAG | MU_TIMER, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                        msg, 200L, &d, &d, &d, &d, &d, &d);
+                        msg, 1000L, &d, &d, &d, &d, &d, &d);
         if ((ev & MU_MESAG) && msg[0] == RXS_REPLY && msg_ptr(msg) == (void *)m) break;
         if ((ev & MU_MESAG) && c_other && (msg[0] < RXS_HELLO || msg[0] > RXS_FREE)) c_other(msg);
         /* Control-C, or the host has gone: give up, and leave the
          * message allocated in case the host still writes to it */
-        if (brk && *brk) return RXS_BREAK;
-        if ((ev & MU_TIMER) && ++n % 10 == 0 && !alive(host)) { *rc = RXS_RC_FATAL; return RXS_SENT; }
+        if (brk && *brk) { boost(0); return RXS_BREAK; }
+        if (ms_now() - last < 2000) continue;
+        last = ms_now();
+        if (!alive(host)) { forget(name); boost(0); *rc = RXS_RC_FATAL; return RXS_SENT; }
+        /* no answer yet from a port found earlier: is it still that
+         * program's?  (its ap_id may have gone to another program) */
+        if (from_cache && !checked) {
+            short now = lookup_for(port, brk, m, &replied, 1);
+            checked = 1;
+            if (replied) break;
+            if (now == -2) { boost(0); return RXS_BREAK; }
+            if (now < 0) { forget(name); boost(0); return RXS_NOPORT; }
+            if (now != host) {                  /* moved: send it there */
+                host = now;
+                remember(name, host);
+                send_msg(host, RXS_COMMAND, c_apid, m, 0);
+            }
+        }
     }
+    t_reply = ms_now() - t0;
+    boost(0);
     *rc = m->rc;
     if (m->result) {
         if (wantres && m->reslen >= 0) {
@@ -495,6 +610,15 @@ static int rdline(int fd, char *s, int max)
 }
 
 int rxs_available(void) { return !switched_off(); }
+
+static long t_lookup, t_reply;
+void rxs_timing(long *lookup_ms, long *reply_ms) { *lookup_ms = t_lookup; *reply_ms = t_reply; }
+static long ms_now(void)
+{
+    struct timeval tv;
+    gettimeofday(&tv, 0);
+    return (long)tv.tv_sec * 1000L + (long)(tv.tv_usec / 1000);
+}
 
 RxsPort *rxs_open(const char *base, short ap_id, RxsHandler fn, void *user)
 {
@@ -621,20 +745,24 @@ int rxs_send(const char *port, const char *cmd, long cmdlen, int wantres,
              long *rc, char **res, long *reslen, volatile int *brk)
 {
     char name[RXS_NAMEMAX + 1], line[64];
-    long r, n;
+    long r, n, t0;
     int fd;
     (void)brk;
     *rc = 0;
     *res = 0;
     *reslen = 0;
+    t_lookup = t_reply = 0;
     if (!rxs_available() || strlen(port) > RXS_NAMEMAX) return RXS_NOPORT;
     upcopy(name, port, RXS_NAMEMAX);
+    t0 = ms_now();
     fd = sock_connect("REXXD");
     if (fd < 0) return RXS_NOPORT;
     snprintf(line, sizeof line, "LOOK %s\n", name);
     r = wr(fd, line, (long)strlen(line)) < 0 || rdline(fd, line, sizeof line) < 0 || strcmp(line, "OK");
     close(fd);
+    t_lookup = ms_now() - t0;
     if (r) return RXS_NOPORT;
+    t0 = ms_now();
     fd = sock_connect(name);
     if (fd < 0) return RXS_NOPORT;
     snprintf(line, sizeof line, "CMD %d %ld\n", wantres ? 1 : 0, cmdlen);
@@ -653,6 +781,7 @@ int rxs_send(const char *port, const char *cmd, long cmdlen, int wantres,
         if (wantres) { *res = s; *reslen = n; } else free(s);
     }
     close(fd);
+    t_reply = ms_now() - t0;
     return RXS_SENT;
 }
 

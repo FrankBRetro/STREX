@@ -163,6 +163,14 @@ int  rxs_send(const char *port, const char *cmd, long cmdlen, int wantres,
               long *rc, char **res, long *reslen, volatile int *brk);
 void rxs_client_exit(void);     /* at the end of the program            */
 
+/* How the last rxs_send() went: the ms spent finding the port (0 when it
+ * was known already: ports found are kept, and looked up again only if
+ * the program has gone or doesn't answer) and the ms from sending the
+ * command to its reply.  On MiNT the client runs at a higher priority
+ * while it waits (STREX_BOOST, default 2, 0 for not), so the reply is
+ * taken at once however busy the machine is. */
+void rxs_timing(long *lookup_ms, long *reply_ms);
+
 /* A client that is a GEM program itself (RX.PRG): use its ap_id rather
  * than an appl_init() of the SDK's own, and hand fn the messages that
  * arrive while the SDK waits for REXXD or a reply (its window's). */

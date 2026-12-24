@@ -1046,6 +1046,23 @@ static Str *f_mouseclick(Rx *rx, int argc, Str **argv)
     return str_long(rx, 1);
 }
 
+/* RXTIMING(): how the last command to a port went, "lookup reply" in ms:
+ * the time spent asking REXXD where the port is (0 when it was known
+ * already) and the time from sending the command to its reply, which is
+ * STREX's messages and the program's own work together */
+static Str *f_rxtiming(Rx *rx, int argc, Str **argv)
+{
+    long l, r, n;
+    char t[32];
+    (void)argv;
+    nargs(rx, argc, 0, 0);
+    rxs_timing(&l, &r);
+    n = rx_ltoa(l, t);
+    t[n++] = ' ';
+    n += rx_ltoa(r, t + n);
+    return str_new(rx, t, n);
+}
+
 static Str *f_digits(Rx *rx, int argc, Str **argv) { (void)argv; nargs(rx, argc, 0, 0); return str_long(rx, rx->fr->digits); }
 static Str *f_fuzz(Rx *rx, int argc, Str **argv) { (void)argv; nargs(rx, argc, 0, 0); return str_long(rx, rx->fr->fuzz); }
 static Str *f_form(Rx *rx, int argc, Str **argv)
@@ -1831,7 +1848,7 @@ static const BifEnt bifs[] = {          /* sorted by name */
     { "OVERLAY", f_overlay }, { "POS", f_pos }, { "PRAGMA", f_pragma }, { "PROGRESS", f_progress },
     { "QUEUED", f_queued }, { "RANDOM", f_random }, { "RANDU", f_randu },
     { "READCH", f_readch }, { "READLN", f_readln }, { "REMLIB", f_remlib },
-    { "REVERSE", f_reverse }, { "RIGHT", f_right }, { "RXWINDOW", f_rxwindow }, { "SEEK", f_seek },
+    { "REVERSE", f_reverse }, { "RIGHT", f_right }, { "RXTIMING", f_rxtiming }, { "RXWINDOW", f_rxwindow }, { "SEEK", f_seek },
     { "SETCLIP", f_setclip }, { "SHOW", f_show }, { "SIGN", f_sign },
     { "SOURCELINE", f_sourceline }, { "SPACE", f_space }, { "STORAGE", f_storage },
     { "STRIP", f_strip }, { "SUBSTR", f_substr }, { "SUBWORD", f_subword },

@@ -21,3 +21,16 @@
   script has used them, RX.PRG no longer brings its window back to the
   front, and it doesn't wait for the screen while another program's menu
   or dialog has it.
+- Commands to ports are quicker on a busy machine. A port once found is
+  kept, so each command goes straight to the program instead of asking
+  REXXD first (REXXD is asked again if the program has gone, or if it
+  doesn't answer within two seconds, in case its place was taken). On
+  MiNT, REXXD runs a little above the other programs, and RX while it
+  waits for a reply, so answers are taken at once however busy the
+  machine is: STREX_BOOST in the environment sets by how much (default 2,
+  0 for not at all). Waiting still blocks until the reply comes; it
+  doesn't poll.
+- RXTIMING() tells how the last command to a port went, "lookup reply"
+  in ms: the time asking REXXD (0 when the port was known) and from
+  sending the command to its reply. With TIME('E') around a command, it
+  shows how much is STREX's and how much the program's.
