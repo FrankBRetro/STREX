@@ -81,6 +81,16 @@ static char *scat(char *d, const char *s, long max)
     return d;
 }
 
+/* a name to show (titles, the bar): long names cut to max characters,
+ * ending in "..." */
+static char *short_name(char *d, const char *s, int max)
+{
+    long n = (long)strlen(s);
+    if (n <= max) return scat(d, s, max);
+    d = scat(d, s, max - 3);
+    return scat(d, "...", 3);
+}
+
 static char *line_at(int k) { return lines[(first + k) % nlines]; }
 
 static void new_line(void)
@@ -513,7 +523,8 @@ static long con_in(char *buf, long size)
  * arguments in a dialog.  1 chosen, 0 cancelled. */
 int rxg_choose(char *path, long size, char *args, long asize)
 {
-    char dir[256], file[16], answer[52];
+    /* 256 each: the AES may give long names (see rxg_start) */
+    char dir[256], file[256], answer[52];
     short button = 0, ok;
     long n;
     char *e;
@@ -534,15 +545,20 @@ int rxg_choose(char *path, long size, char *args, long asize)
     e = dir + strlen(dir);
     while (e > dir && e[-1] != '\\' && e[-1] != ':') e--;     /* the folder */
     *e = 0;
-    if ((long)(strlen(dir) + strlen(file)) >= size) return 0;
-    scat(scat(path, dir, size), file, 16);
+    /* a whole path is 126 characters at most (GEMDOS's limit) */
+    n = (long)(strlen(dir) + strlen(file));
+    if (n >= size || n > 126) {
+        form_alert(1, "[3][The script's name and folder|are too long together.][ OK ]");
+        return 0;
+    }
+    scat(scat(path, dir, size), file, 255);
     ask_line("Arguments for the script (or none):", answer);
     args[0] = 0;
     scat(args, answer, asize - 1);
     /* the title: the script's name */
     e = title;
     e = scat(e, " RX: ", 5);
-    scat(scat(e, file, 16), " ", 1);
+    scat(short_name(e, file, 30), " ", 1);
     wind_set_str(wh, WF_NAME, title);
     events(0);
     return 1;
@@ -552,7 +568,7 @@ int rxg_choose(char *path, long size, char *args, long asize)
  * selector; RX.LOG in the current folder to start with */
 static void save_log(void)
 {
-    static char dir[256], file[16] = "RX.LOG";
+    static char dir[256], file[256] = "RX.LOG";      /* long names too */
     char path[300], *e;
     short button = 0, ok;
     long fh, n;
@@ -577,7 +593,11 @@ static void save_log(void)
     e = path + strlen(path);
     while (e > path && e[-1] != '\\' && e[-1] != ':') e--;
     *e = 0;
-    scat(e, file, 15);
+    if ((long)(strlen(path) + strlen(file)) > 126) {
+        form_alert(1, "[3][The log's name and folder|are too long together.][ OK ]");
+        return;
+    }
+    scat(e, file, 255);
     fh = Fcreate(path, 0);
     ok = fh >= 0;
     for (k = 0; ok && k < nl; k++) {
@@ -590,7 +610,7 @@ static void save_log(void)
         return;
     }
     e = scat(note, "Log saved: ", 12);
-    e = scat(e, file, 15);
+    e = short_name(e, file, 30);
     e = scat(e, " (", 2);
     e = lcat(e, nl);
     scat(e, nl == 1 ? " line)" : " lines)", 8);
@@ -692,6 +712,10 @@ int rxg_start(RxSession *s, const char *name, int q)
     quiet = q;
     apid = appl_init();
     if (apid < 0) return -1;
+    /* AES 4 and later: RX takes long file names from the file selector,
+     * and quits on AP_TERM (0x0001: a shutdown may close it).  Never on
+     * older AESes: TOS 1.04 and 2.06 would try to start a program. */
+    if (aes_global[0] >= 0x0400) shel_write(9, 0x0101, 0, NULL, NULL);
     rxs_client_attach(apid, message);
     graf_mouse(ARROW, 0);
     vh = graf_handle(&cw, &ch, &d, &d);
