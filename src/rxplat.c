@@ -26,6 +26,7 @@
 #include <mint/osbind.h>
 #include <mint/mintbind.h>
 #include <mint/basepage.h>
+#include <time.h>
 #define ATARI 1
 #else
 #include <stdio.h>
@@ -136,6 +137,116 @@ int plat_mkdir(const char *name)
 #endif
 }
 
+/* ------------------------------------------------------------------ */
+/* The mouse, for scripts that test programs (MOUSE, MOUSECLICK)          */
+/* ------------------------------------------------------------------ */
+/* Moves and clicks go in where the keyboard processor's mouse packets
+ * do (Kbdvbase()->mousevec), so every AES and VDI sees them as the real
+ * mouse: relative packets, header %111110LR, until the pointer (line-A's
+ * GCURX/GCURY) is where it was asked to go. */
+int plat_mouse_used;
+#ifdef ATARI
+static long mla;                        /* line-A variables              */
+static void (*mvec)(void *);
+static unsigned char mpkt[3];
+static short mnow[3];                   /* x, y, buttons (1 left 2 right) */
+
+static long la_init(void)
+{
+    register long a0 __asm__("a0");
+    __asm__ volatile (".dc.w 0xa000" : "=r"(a0) : : "d0", "d1", "d2", "a1", "a2", "memory");
+    mla = a0;
+    return 0;
+}
+
+static long mouse_read(void)
+{
+    mnow[0] = *(volatile short *)(mla - 0x25a);     /* GCURX    */
+    mnow[1] = *(volatile short *)(mla - 0x258);     /* GCURY    */
+    mnow[2] = *(volatile short *)(mla - 0x254);     /* MOUSE_BT */
+    return 0;
+}
+
+/* one packet, as the keyboard interrupt gives it: A0 and the stack hold
+ * its address; the handler may use d0-d3/a0-a3 */
+static long mouse_send(void)
+{
+    __asm__ volatile (
+        "move.w  %%sr,-(%%sp)\n\t"
+        "ori.w   #0x0700,%%sr\n\t"
+        "move.l  %0,%%a0\n\t"
+        "move.l  %%a0,-(%%sp)\n\t"
+        "jsr     (%1)\n\t"
+        "addq.l  #4,%%sp\n\t"
+        "move.w  (%%sp)+,%%sr"
+        : : "g"(mpkt), "a"(mvec)
+        : "d0", "d1", "d2", "d3", "a0", "a1", "a2", "a3", "memory", "cc");
+    return 0;
+}
+
+static int mouse_init(void)
+{
+    if (!mvec) {
+        _KBDVECS *k = Kbdvbase();
+        if (!k || !k->mousevec) return 0;
+        mvec = k->mousevec;
+        Supexec(la_init);
+    }
+    return mla != 0;
+}
+
+static void packet(int b, int dx, int dy)
+{
+    mpkt[0] = (unsigned char)(0xf8 | (b & 1 ? 2 : 0) | (b & 2 ? 1 : 0));
+    mpkt[1] = (unsigned char)(signed char)dx;
+    mpkt[2] = (unsigned char)(signed char)dy;
+    Supexec(mouse_send);
+}
+#endif
+
+int plat_mouse(int *x, int *y, int *b)
+{
+#ifdef ATARI
+    if (!mouse_init()) return 0;
+    Supexec(mouse_read);
+    *x = mnow[0]; *y = mnow[1]; *b = mnow[2] & 3;
+    return 1;
+#else
+    *x = *y = *b = 0;
+    return 0;
+#endif
+}
+
+/* to x, y with the buttons as they are, then the buttons b */
+int plat_mouse_set(int x, int y, int b)
+{
+#ifdef ATARI
+    int i, dx, dy, held, ox, oy;
+    if (!mouse_init()) return 0;
+    plat_mouse_used = 1;
+    Supexec(mouse_read);
+    held = mnow[2] & 3;
+    for (i = 0; i < 64; i++) {
+        dx = x - mnow[0];
+        dy = y - mnow[1];
+        if (!dx && !dy) break;
+        /* steps of at most 100: a mouse accelerator can't overshoot much,
+         * and the rest is put right on the next round */
+        if (dx > 100) dx = 100; else if (dx < -100) dx = -100;
+        if (dy > 100) dy = 100; else if (dy < -100) dy = -100;
+        ox = mnow[0]; oy = mnow[1];
+        packet(held, dx, dy);
+        Supexec(mouse_read);
+        if (mnow[0] == ox && mnow[1] == oy) break;      /* didn't move: off the screen */
+    }
+    if (b != held) packet(b, 0, 0);
+    return 1;
+#else
+    (void)x; (void)y; (void)b;
+    return 0;
+#endif
+}
+
 void plat_sleep(long ms)
 {
     if (plat_wait) { plat_wait(ms); return; }
@@ -162,6 +273,8 @@ void plat_tod(int *h, int *m, int *s, long *us)
     *s = (int)((t & 31) * 2);
     if (el >= 200 && el < 400) (*s)++;
     if (*s > 59) *s = 59;
+    if (*m > 59) *m = 59;               /* a clock that can't be: in range */
+    if (*h > 23) *h = 23;
     if (el < 0) el = ticks();
     *us = (el % 200) * 5000L;
 #else
@@ -178,14 +291,42 @@ void plat_tod(int *h, int *m, int *s, long *us)
 #endif
 }
 
+#ifdef ATARI
+/* days in month mo of year y */
+static int month_days(int y, int mo)
+{
+    static const char md[12] = { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
+    if (mo == 2 && ((y % 4 == 0 && y % 100 != 0) || y % 400 == 0)) return 29;
+    return md[mo - 1];
+}
+#endif
+
 void plat_date(int *y, int *mo, int *d, int *wd)
 {
 #ifdef ATARI
-    unsigned t = (unsigned)Tgetdate();
+    unsigned t = (unsigned)Tgetdate() & 0xffffU;
     long a, yy, mm, days;
     *y = (int)(((t >> 9) & 127) + 1980);
     *mo = (int)((t >> 5) & 15);
     *d = (int)(t & 31);
+    /* GEMDOS gave a date that can't be (a clock with TOS 2.06's year
+     * 2000 trouble, say): the C library's, which MiNT keeps itself;
+     * failing that, the nearest real date, so that the month names
+     * and the day counts are never read out of range */
+    if (*mo < 1 || *mo > 12 || *d < 1 || *d > month_days(*y, *mo)) {
+        time_t now = time(0);
+        struct tm *tm = now != (time_t)-1 ? localtime(&now) : 0;
+        if (tm && tm->tm_mon >= 0 && tm->tm_mon <= 11 && tm->tm_mday >= 1 && tm->tm_mday <= 31) {
+            *y = tm->tm_year + 1900;
+            *mo = tm->tm_mon + 1;
+            *d = tm->tm_mday;
+        } else {
+            if (*mo < 1) *mo = 1;
+            if (*mo > 12) *mo = 12;
+            if (*d < 1) *d = 1;
+            if (*d > month_days(*y, *mo)) *d = month_days(*y, *mo);
+        }
+    }
     /* day of week from days since 1 Jan 1970 (a Thursday) */
     yy = *y; mm = *mo;
     a = mm <= 2;

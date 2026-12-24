@@ -963,6 +963,89 @@ static Str *f_rxwindow(Rx *rx, int argc, Str **argv)
     return str_new(rx, was, (long)strlen(was));
 }
 
+/* the mouse buttons a script names: NONE (or ""), LEFT, RIGHT, BOTH, or
+ * the letters L and R; 1 left, 2 right */
+static int buttons(Rx *rx, Str *a)
+{
+    char m[8];
+    long i, n;
+    int b = 0;
+    if (!a || !a->len) return 0;
+    if (a->len > 7) rx_error(rx, 18);
+    memset(m, 0, sizeof m);
+    n = a->len;
+    for (i = 0; i < n && i < 7; i++) m[i] = (char)(a->d[i] >= 'a' && a->d[i] <= 'z' ? a->d[i] - 32 : a->d[i]);
+    if (!strcmp(m, "NONE")) return 0;
+    if (!strcmp(m, "LEFT")) return 1;
+    if (!strcmp(m, "RIGHT")) return 2;
+    if (!strcmp(m, "BOTH")) return 3;
+    for (i = 0; i < n && i < 7; i++) {
+        if (m[i] == 'L') b |= 1;
+        else if (m[i] == 'R') b |= 2;
+        else rx_error(rx, 18);
+    }
+    return b;
+}
+
+static Str *mouse_now(Rx *rx, int x, int y, int b)
+{
+    static const char *const names[4] = { "NONE", "LEFT", "RIGHT", "BOTH" };
+    char t[48];
+    long n;
+    const char *w = names[b & 3];
+    n = rx_ltoa(x < 0 ? 0 : x > 32767 ? 32767 : x, t);
+    t[n++] = ' ';
+    n += rx_ltoa(y < 0 ? 0 : y > 32767 ? 32767 : y, t + n);
+    t[n++] = ' ';
+    while (*w && n < 47) t[n++] = *w++;
+    return str_new(rx, t, n);
+}
+
+/* MOUSE([x, y[, buttons]]): where the mouse pointer is and which buttons
+ * are down, "x y NONE|LEFT|RIGHT|BOTH"; with x and y it moves there (the
+ * buttons held as they were: a drag) and then sets the buttons, returning
+ * how it was before.  The moves and clicks go in as the real mouse's, so
+ * any program sees them.  "" where there is no mouse to drive (not the
+ * Atari). */
+static Str *f_mouse(Rx *rx, int argc, Str **argv)
+{
+    int x, y, b, nx = 0, ny = 0, nb = -1, move = 0;
+    nargs(rx, argc, 0, 3);
+    if (A(0) || A(1)) {
+        nx = (int)nonneg(rx, req(rx, argc, argv, 0));
+        ny = (int)nonneg(rx, req(rx, argc, argv, 1));
+        if (A(2)) nb = buttons(rx, A(2));
+        move = 1;
+    } else if (A(2)) rx_error(rx, 17);
+    if (!plat_mouse(&x, &y, &b)) return str_new(rx, "", 0);
+    if (move) plat_mouse_set(nx, ny, nb < 0 ? b : nb);
+    return mouse_now(rx, x, y, b);
+}
+
+/* MOUSECLICK(x, y[, button[, times]]): moves the pointer to x, y and
+ * clicks there: button LEFT (the default) or RIGHT (a context menu),
+ * times 2 for a double click.  1, or 0 where there is no mouse to drive. */
+static Str *f_mouseclick(Rx *rx, int argc, Str **argv)
+{
+    int x, y, b, k, t;
+    nargs(rx, argc, 2, 4);
+    x = (int)nonneg(rx, req(rx, argc, argv, 0));
+    y = (int)nonneg(rx, req(rx, argc, argv, 1));
+    b = A(2) ? buttons(rx, A(2)) : 1;
+    if (!b) rx_error(rx, 18);
+    t = A(3) ? (int)positive(rx, A(3)) : 1;
+    if (t > 3) rx_error(rx, 18);
+    if (!plat_mouse_set(x, y, 0)) return str_long(rx, 0);
+    plat_sleep(20);
+    for (k = 0; k < t; k++) {
+        plat_mouse_set(x, y, b);                /* press... */
+        plat_sleep(40);
+        plat_mouse_set(x, y, 0);                /* ...and let go */
+        plat_sleep(40);
+    }
+    return str_long(rx, 1);
+}
+
 static Str *f_digits(Rx *rx, int argc, Str **argv) { (void)argv; nargs(rx, argc, 0, 0); return str_long(rx, rx->fr->digits); }
 static Str *f_fuzz(Rx *rx, int argc, Str **argv) { (void)argv; nargs(rx, argc, 0, 0); return str_long(rx, rx->fr->fuzz); }
 static Str *f_form(Rx *rx, int argc, Str **argv)
@@ -1743,7 +1826,8 @@ static const BifEnt bifs[] = {          /* sorted by name */
     { "GETCLIP", f_getclip }, { "GETSPACE", f_getspace }, { "HASH", f_hash },
     { "IMPORT", f_import }, { "INDEX", f_index }, { "INSERT", f_insert },
     { "LASTPOS", f_lastpos }, { "LEFT", f_left }, { "LENGTH", f_length },
-    { "MAKEDIR", f_makedir }, { "MAX", f_max }, { "MIN", f_min }, { "OPEN", f_open },
+    { "MAKEDIR", f_makedir }, { "MAX", f_max }, { "MIN", f_min },
+    { "MOUSE", f_mouse }, { "MOUSECLICK", f_mouseclick }, { "OPEN", f_open },
     { "OVERLAY", f_overlay }, { "POS", f_pos }, { "PRAGMA", f_pragma }, { "PROGRESS", f_progress },
     { "QUEUED", f_queued }, { "RANDOM", f_random }, { "RANDU", f_randu },
     { "READCH", f_readch }, { "READLN", f_readln }, { "REMLIB", f_remlib },

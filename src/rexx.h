@@ -27,7 +27,7 @@
 #include <setjmp.h>
 
 #define RX_NAME        "STREX"
-#define RX_VERSION     "V0.11"
+#define RX_VERSION     "V0.12"
 #define RX_DEFEXT      "REX"          /* 8.3 friendly default extension */
 #define RX_MAXDIGITS   100            /* NUMERIC DIGITS upper limit      */
 #define RX_DEFDIGITS   9
@@ -376,6 +376,9 @@ long  plat_pid(void);
 int   plat_exists(const char *name);
 void  plat_sleep(long ms);                     /* without busy waiting */
 int   plat_mkdir(const char *name);            /* 0 made, -1 not      */
+int   plat_mouse(int *x, int *y, int *b);      /* where it is, buttons 1 left 2 right; 0 none */
+int   plat_mouse_set(int x, int y, int b);     /* move there, then those buttons; 0 none */
+extern int plat_mouse_used;                     /* a script has driven the mouse */
 PFile *plat_stdin(void);
 PFile *plat_stdout(void);
 void  plat_puts(const char *s);                /* to stdout           */
@@ -387,6 +390,8 @@ extern void (*plat_wait)(long ms);
 #ifdef RX_GEM
 int  rxg_start(RxSession *s, const char *name, int quiet);   /* rxgem.c */
 void rxg_end(int rc);
+int  rxg_next(int rc, char *path, long size, char *args, long asize);
+void rxg_hook(RxSession *s);
 int  rxg_choose(char *path, long size, char *args, long asize);
 #endif
 void  plat_onint(void (*fn)(void));            /* Control-C handler   */

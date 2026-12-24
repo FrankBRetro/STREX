@@ -17,7 +17,8 @@
  *   -q         RX.PRG: close the window when the program ends
  *
  * RX.PRG with no program: a script from the file selector, and its
- * arguments from a dialog.
+ * arguments from a dialog.  When a script ends, RX.PRG's Run... button
+ * runs another in the same window, in a fresh session.
  */
 #include <stdlib.h>
 #include <string.h>
@@ -84,46 +85,13 @@ static char *join(int argc, char **argv, int from)
     return s;
 }
 
-int main(int argc, char **argv)
+/* one script (or -e source); the session is freed by the caller */
+static int run_one(const char *src, const char *pname, const char *given,
+                   int argc, char **argv, int i, const char *host)
 {
-    int i = 1, rc, quiet = 0;
-    const char *volatile host = 0;
-    const char *pname = 0, *given = 0;
-    const char *src = 0;
+    int rc;
     char path[512];
     char *arg;
-
-    rx_session_init(&ses);
-    ses.memlimit = DEFLIMIT;
-    ses.stacklimit = STACKUSE;
-    while (i < argc && argv[i][0] == '-' && argv[i][1]) {
-        if (!strcmp(argv[i], "-m") && i + 1 < argc) { ses.memlimit = rx_atol(argv[i + 1]) * 1024L; i += 2; }
-        else if (!strcmp(argv[i], "-p") && i + 1 < argc) { host = argv[i + 1]; i += 2; }
-        else if (!strcmp(argv[i], "-e") && i + 1 < argc) { src = argv[i + 1]; i += 2; break; }
-        else if (!strcmp(argv[i], "-q")) { quiet = 1; i++; }
-        else if (!strcmp(argv[i], "--")) { i++; break; }
-        else break;
-    }
-#ifdef RX_GEM
-    /* no AES: on without the window, as RX.TTP */
-    rxg_start(&ses, src ? "-e" : i < argc ? argv[i] : 0, quiet);
-#endif
-    (void)quiet;
-    if (i < argc && argv[i][0] == '-' && argv[i][1] && !src) { usage(); return finish(20); }
-    if (i < argc) pname = argv[i];
-#ifdef RX_GEM
-    if (!src && !pname) {                       /* the file selector */
-        static char chosen[256], cargs[64];
-        if (!rxg_choose(chosen, (long)sizeof chosen, cargs, (long)sizeof cargs)) {
-            rx_session_free(&ses);
-            return finish(-1);                  /* cancelled: just go */
-        }
-        pname = chosen;
-        given = cargs;
-    }
-#endif
-    if (!src && !pname) { usage(); return finish(20); }
-    plat_onint(on_int);
 
     if (src) {
         arg = join(argc, argv, i);
@@ -138,8 +106,7 @@ int main(int argc, char **argv)
             plat_puts("+++ Error 1: Program not found: ");
             plat_puts(pname);
             plat_puts(RX_EOL);
-            rx_session_free(&ses);
-            return finish(5);
+            return 5;
         }
         if (given) {
             arg = (char *)malloc(strlen(given) + 1);
@@ -151,7 +118,7 @@ int main(int argc, char **argv)
         {
             jmp_buf jb;
             tmp->jb = &jb;
-            if (setjmp(jb)) { rx_delete(tmp); free(arg); return finish(20); }
+            if (setjmp(jb)) { rx_delete(tmp); free(arg); return 20; }
             if (arg && *arg) { a[0] = str_cstr(tmp, arg); n = 1; }
             tmp->jb = 0;
         }
@@ -159,6 +126,69 @@ int main(int argc, char **argv)
         rx_delete(tmp);
         free(arg);
     }
-    rx_session_free(&ses);
-    return finish(rc);
+    return rc;
+}
+
+int main(int argc, char **argv)
+{
+    int i = 1, rc, quiet = 0;
+    const char *volatile host = 0;
+    const char *pname = 0, *given = 0;
+    const char *src = 0;
+    long memlimit;
+#ifdef RX_GEM
+    static char chosen[256], cargs[64];
+#endif
+
+    rx_session_init(&ses);
+    ses.memlimit = DEFLIMIT;
+    ses.stacklimit = STACKUSE;
+    while (i < argc && argv[i][0] == '-' && argv[i][1]) {
+        if (!strcmp(argv[i], "-m") && i + 1 < argc) { ses.memlimit = rx_atol(argv[i + 1]) * 1024L; i += 2; }
+        else if (!strcmp(argv[i], "-p") && i + 1 < argc) { host = argv[i + 1]; i += 2; }
+        else if (!strcmp(argv[i], "-e") && i + 1 < argc) { src = argv[i + 1]; i += 2; break; }
+        else if (!strcmp(argv[i], "-q")) { quiet = 1; i++; }
+        else if (!strcmp(argv[i], "--")) { i++; break; }
+        else break;
+    }
+    memlimit = ses.memlimit;
+#ifdef RX_GEM
+    /* no AES: on without the window, as RX.TTP */
+    rxg_start(&ses, src ? "-e" : i < argc ? argv[i] : 0, quiet);
+#endif
+    (void)quiet;
+    (void)memlimit;
+    if (i < argc && argv[i][0] == '-' && argv[i][1] && !src) { usage(); return finish(20); }
+    if (i < argc) pname = argv[i];
+#ifdef RX_GEM
+    if (!src && !pname) {                       /* the file selector */
+        if (!rxg_choose(chosen, (long)sizeof chosen, cargs, (long)sizeof cargs)) {
+            rx_session_free(&ses);
+            return finish(-1);                  /* cancelled: just go */
+        }
+        pname = chosen;
+        given = cargs;
+    }
+#endif
+    if (!src && !pname) { usage(); return finish(20); }
+    plat_onint(on_int);
+
+    for (;;) {
+        rc = run_one(src, pname, given, argc, argv, i, host);
+        rx_session_free(&ses);
+#ifdef RX_GEM
+        /* Run... in the window: another script, in a fresh session */
+        if (rxg_next(rc, chosen, (long)sizeof chosen, cargs, (long)sizeof cargs)) {
+            rx_session_init(&ses);
+            ses.memlimit = memlimit;
+            ses.stacklimit = STACKUSE;
+            rxg_hook(&ses);
+            src = 0;
+            pname = chosen;
+            given = cargs;
+            continue;
+        }
+#endif
+        return finish(rc);
+    }
 }

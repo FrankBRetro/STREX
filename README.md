@@ -54,6 +54,13 @@ A script can make the window just the bar, or hide it, with
 `RXWINDOW('BAR')` or `RXWINDOW('HIDE')`, and bring it back with
 `RXWINDOW('SHOW')`; hidden, it comes back at the end to show how the
 script ended (not with `-q`).
+The log keeps the last 1000 lines (fewer if memory is short) and scrolls
+back with the window's slider and arrows, or Up/Down (Shift: a page),
+Clr Home (the oldest line) and Shift-Clr Home (the newest; new output is
+followed again). Two buttons in the bar: **Save log...** (Control-S)
+writes the log as a text file at any time, and **Run...** (Control-R),
+once the script has ended, runs another one from the file selector in the
+same window, its output following the last under a heading.
 Double-clicked, `RX.PRG` opens the file selector on `*.REX` in its own
 folder, then asks for the script's arguments; a script dragged onto it
 runs at once. (Renamed `RX.GTP`, desktops that know `.GTP` ask for a
@@ -169,7 +176,7 @@ Everything in chapters 3 to 8 of the ARexx User's Reference Manual:
   FORMAT, TRUNC, WORDPOS, FIND, QUEUED, SOURCELINE, DIGITS, FUZZ and
   FORM, and DELAY(ticks) and MAKEDIR(name) from rexxsupport.library
   (DELAY counts 1/50 s and sleeps without busy waiting under MiNT and
-  MagiC). SHOW('P', name) asks REXXD whether a program has that port. PROGRESS(done, total, text) sets RX.PRG's progress bar (and returns the percentage; RX.TTP shows nothing), and RXWINDOW(mode) shows RX.PRG's window with the bar and the log (SHOW), the bar alone (BAR) or not at all (HIDE), returning the mode before (RX.TTP: ""). IMPORT, EXPORT, STORAGE, GETSPACE and FREESPACE only work on the
+  MagiC). SHOW('P', name) asks REXXD whether a program has that port. PROGRESS(done, total, text) sets RX.PRG's progress bar (and returns the percentage; RX.TTP shows nothing), MOUSE([x, y[, buttons]]) tells where the mouse pointer is and which buttons are down ("x y NONE", LEFT, RIGHT or BOTH), and with x and y moves it there and then sets the buttons (for drags); MOUSECLICK(x, y[, button[, times]]) clicks there, LEFT by default or RIGHT for a context menu, times 2 for a double click. Both go in as the real mouse's, so they work on any program, for testing menus, popups and context menus by script; elsewhere than the Atari they do nothing (MOUSE gives "", MOUSECLICK 0). Once a script has used them, RX.PRG's window no longer comes back to the front by itself. And RXWINDOW(mode) shows RX.PRG's window with the bar and the log (SHOW), the bar alone (BAR) or not at all (HIDE), returning the mode before (RX.TTP: ""). IMPORT, EXPORT, STORAGE, GETSPACE and FREESPACE only work on the
   Atari (they need 32-bit pointers).
 - **Function search order** as in the manual: internal label, built-in,
   then an external program file. Libraries added with ADDLIB are listed
