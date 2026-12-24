@@ -27,7 +27,7 @@
 #include <setjmp.h>
 
 #define RX_NAME        "STREX"
-#define RX_VERSION     "V0.12"
+#define RX_VERSION     "V0.13"
 #define RX_DEFEXT      "REX"          /* 8.3 friendly default extension */
 #define RX_MAXDIGITS   100            /* NUMERIC DIGITS upper limit      */
 #define RX_DEFDIGITS   9
