@@ -1,0 +1,47 @@
+; STREX for SpriNTtoMac is a SpIDE project
+project "STREX"
+version "0.13"
+about "STREX for SpriNTtoMac"
+type c
+cpu 68030
+forms 1
+kind form
+multitask 1
+init app_start
+with hints keyboard themes looks glass
+file "MAIN.FRM"
+file "ASK.FRM"
+file "SETUP.FRM"
+file "ABOUT.FRM"
+file "MAIN.C"
+file "ENGINE.C"
+file "RXLEX.C"
+file "RXEXPR.C"
+file "RXEXEC.C"
+file "RXBIF.C"
+file "RXVAR.C"
+file "RXMEM.C"
+file "RXNUM.C"
+file "RXPLAT.C"
+file "RXSDK.C"
+file "MOUSE.S"
+menu "File"
+ item "Add scripts...\t^O" click=m_add
+ item "Take off the list\t^D" click=m_remove
+ line
+ item "Open a list..." click=m_open_list
+ item "Save the list..." click=m_save_list
+ item "Save the output...\t^S" click=m_save
+ line
+ item "Quit\t^Q" click=m_quit
+menu "Run"
+ item "The picked\t^R" click=m_run
+ item "All\t^A" click=m_all
+ item "Those that failed\t^F" click=m_failed
+ item "Stop\t^C" click=m_stop
+menu "Window"
+ item "Clear the output" click=m_clear
+ item "Settings...\tF2" click=m_setup
+ line
+ item "Theme..." click=theme_choose
+ item "Show hints" click=hints_menu
